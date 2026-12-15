@@ -15,8 +15,22 @@ struct NodeDistEntry {
     lts: Value,
 }
 
-pub(super) const RUNTIME_IDS: &[&str] =
-    &["rust", "node", "python", "go", "bun", "deno", "composer"];
+pub(super) const RUNTIME_IDS: &[&str] = &[
+    "rust",
+    "node",
+    "python",
+    "go",
+    "bun",
+    "deno",
+    "composer",
+    "java",
+    "dotnet-sdk",
+    "pwsh",
+    "docker",
+    "flutter",
+    "ruby",
+    "zig",
+];
 
 impl Scanner<'_> {
     pub(super) fn runtime(
@@ -36,6 +50,13 @@ impl Scanner<'_> {
             "bun" => self.runtime_bun(agent),
             "deno" => self.runtime_deno(agent),
             "composer" => self.runtime_composer(agent),
+            "java" => self.runtime_java(winget, agent),
+            "dotnet-sdk" => self.runtime_dotnet_sdk(winget, agent),
+            "pwsh" => self.runtime_pwsh(winget, agent),
+            "docker" => self.runtime_docker(winget),
+            "flutter" => self.runtime_flutter(),
+            "ruby" => self.runtime_ruby(winget, agent),
+            "zig" => self.runtime_zig(winget, agent),
             _ => return None,
         };
         if tool.status == Status::Missing && !self.all_supported {
@@ -575,6 +596,435 @@ impl Scanner<'_> {
         }
         tool
     }
+
+    fn runtime_java(&self, winget: Option<&Inventory>, agent: &ureq::Agent) -> Tool {
+        let mut tool = Tool::new("java", "Java JDK", "RUNTIME", UNKNOWN);
+        let Some(path) = find("java") else {
+            return missing(tool);
+        };
+        tool.path = Some(path.clone());
+        let probe = Probe::Command(cmd(&["java", "-version"]));
+        tool.verify = Some(probe.clone());
+        match observe(&probe, self.config.scan_timeout_seconds, self.cancel) {
+            Ok(current) => tool.current = current,
+            Err(error) => return self.failed(tool, error),
+        }
+        let norm = path.to_string_lossy().replace('/', "\\").to_lowercase();
+        let major = tool.current.split('.').next().unwrap_or("").to_owned();
+        let winget_candidates = [
+            format!("EclipseAdoptium.Temurin.{major}.JDK"),
+            format!("Microsoft.OpenJDK.{major}"),
+        ];
+        let winget_match = winget.and_then(|w| {
+            winget_candidates
+                .iter()
+                .find_map(|id| w.winget.get(id).map(|pair| (id.as_str(), pair)))
+        });
+        if norm.contains("\\scoop\\") && find("scoop").is_some() {
+            let pkg = if norm.contains("temurin") {
+                format!("temurin{major}-jdk")
+            } else {
+                "openjdk".to_owned()
+            };
+            ready(&mut tool, "scoop", cmd(&["scoop", "update", &pkg]));
+            tool.detail = format!("Java JDK cài qua Scoop ({pkg}).");
+        } else if let Some((pkg_id, (_, latest))) = winget_match {
+            let command = winget_upgrade_cmd(pkg_id);
+            tool.pin = Some([command.as_slice(), &cmd(&["--version", "{version}"])].concat());
+            ready(&mut tool, "winget", command);
+            tool.resource = "winget".into();
+            tool.latest = latest.clone();
+            tool.status = status(&tool.current, &tool.latest);
+            tool.detail = format!("Java JDK · WinGet ({pkg_id}).");
+            tool.apply_policy(&self.config.policy(&tool.id), vec![latest.clone()]);
+            return tool;
+        } else {
+            tool.manager = "system".into();
+            tool.status = Status::Managed;
+            tool.detail = format!("Java JDK {major} cài độc lập.");
+        }
+        let url = "https://endoflife.date/api/eclipse-temurin.json";
+        if let Ok((meta, stale)) = self.metadata(url, || {
+            let value = get_json(agent, url)?;
+            let (latest, versions) = parse_endoflife_releases(&value)
+                .context("Không đọc được danh mục phát hành Java")?;
+            Ok((Some(latest), versions))
+        }) {
+            tool.metadata_stale = stale;
+            let prefix = format!("{major}.");
+            let branch_latest = meta
+                .versions
+                .iter()
+                .find(|v| !major.is_empty() && v.starts_with(&prefix))
+                .cloned()
+                .or(meta.latest);
+            if let Some(latest) = branch_latest {
+                tool.latest = latest;
+                if tool.update.is_some() {
+                    tool.status = status(&tool.current, &tool.latest);
+                } else if compare(&tool.current, &tool.latest)
+                    .is_some_and(|ord| ord != Ordering::Less)
+                {
+                    tool.status = Status::Current;
+                }
+            }
+            tool.apply_policy(&self.config.policy(&tool.id), meta.versions);
+        } else {
+            let versions = vec![tool.latest.clone()];
+            tool.apply_policy(&self.config.policy(&tool.id), versions);
+        }
+        tool
+    }
+
+    fn runtime_dotnet_sdk(&self, winget: Option<&Inventory>, agent: &ureq::Agent) -> Tool {
+        let mut tool = Tool::new("dotnet-sdk", ".NET SDK", "RUNTIME", UNKNOWN);
+        let Some(path) = find("dotnet") else {
+            return missing(tool);
+        };
+        tool.path = Some(path.clone());
+        let probe = Probe::Command(cmd(&["dotnet", "--version"]));
+        tool.verify = Some(probe.clone());
+        match observe(&probe, self.config.scan_timeout_seconds, self.cancel) {
+            Ok(current) => tool.current = current,
+            Err(error) => return self.failed(tool, error),
+        }
+        let norm = path.to_string_lossy().replace('/', "\\").to_lowercase();
+        let major = tool.current.split('.').next().unwrap_or("").to_owned();
+        let winget_id = format!("Microsoft.DotNet.SDK.{major}");
+        if norm.contains("\\scoop\\") && find("scoop").is_some() {
+            ready(&mut tool, "scoop", cmd(&["scoop", "update", "dotnet-sdk"]));
+            tool.detail = ".NET SDK cài qua Scoop.".into();
+        } else if norm.contains("\\chocolatey\\") && find("choco").is_some() {
+            ready(
+                &mut tool,
+                "choco",
+                cmd(&["choco", "upgrade", "dotnet-sdk", "-y", "--no-progress"]),
+            );
+            tool.detail = ".NET SDK cài qua Chocolatey.".into();
+        } else if let Some((_, latest)) = winget.and_then(|w| w.winget.get(&winget_id)) {
+            let command = winget_upgrade_cmd(&winget_id);
+            tool.pin = Some([command.as_slice(), &cmd(&["--version", "{version}"])].concat());
+            ready(&mut tool, "winget", command);
+            tool.resource = "winget".into();
+            tool.latest = latest.clone();
+            tool.status = status(&tool.current, &tool.latest);
+            tool.detail = format!(".NET SDK {major} · WinGet ({winget_id}).");
+            tool.apply_policy(&self.config.policy(&tool.id), vec![latest.clone()]);
+            return tool;
+        } else {
+            tool.manager = "system".into();
+            tool.status = Status::Managed;
+            tool.detail = format!(".NET SDK {major} cài đặt hệ thống.");
+        }
+        let url = "https://builds.dotnet.microsoft.com/dotnet/release-metadata/releases-index.json";
+        if let Ok((meta, stale)) = self.metadata(url, || {
+            let value = get_json(agent, url)?;
+            let (latest, versions) =
+                parse_dotnet_sdk_releases(&value).context("Không đọc được danh mục .NET SDK")?;
+            Ok((Some(latest), versions))
+        }) {
+            tool.metadata_stale = stale;
+            let prefix = format!("{major}.");
+            let branch_latest = meta
+                .versions
+                .iter()
+                .find(|v| !major.is_empty() && v.starts_with(&prefix))
+                .cloned()
+                .or(meta.latest);
+            if let Some(latest) = branch_latest {
+                tool.latest = latest;
+                if tool.update.is_some() {
+                    tool.status = status(&tool.current, &tool.latest);
+                } else if compare(&tool.current, &tool.latest)
+                    .is_some_and(|ord| ord != Ordering::Less)
+                {
+                    tool.status = Status::Current;
+                }
+            }
+            tool.apply_policy(&self.config.policy(&tool.id), meta.versions);
+        } else {
+            let versions = vec![tool.latest.clone()];
+            tool.apply_policy(&self.config.policy(&tool.id), versions);
+        }
+        tool
+    }
+
+    fn runtime_pwsh(&self, winget: Option<&Inventory>, agent: &ureq::Agent) -> Tool {
+        let mut tool = Tool::new("pwsh", "PowerShell", "CLI", UNKNOWN);
+        let Some(path) = find("pwsh") else {
+            return missing(tool);
+        };
+        tool.path = Some(path.clone());
+        let probe = Probe::Command(cmd(&["pwsh", "--version"]));
+        tool.verify = Some(probe.clone());
+        match observe(&probe, self.config.scan_timeout_seconds, self.cancel) {
+            Ok(current) => tool.current = current,
+            Err(error) => return self.failed(tool, error),
+        }
+        let norm = path.to_string_lossy().replace('/', "\\").to_lowercase();
+        if norm.contains("\\scoop\\") && find("scoop").is_some() {
+            ready(&mut tool, "scoop", cmd(&["scoop", "update", "pwsh"]));
+            tool.detail = "PowerShell cài qua Scoop.".into();
+        } else if norm.contains("\\chocolatey\\") && find("choco").is_some() {
+            ready(
+                &mut tool,
+                "choco",
+                cmd(&["choco", "upgrade", "powershell-core", "-y", "--no-progress"]),
+            );
+            tool.detail = "PowerShell cài qua Chocolatey.".into();
+        } else if let Some((_, latest)) = winget.and_then(|w| w.winget.get("Microsoft.PowerShell"))
+        {
+            let command = winget_upgrade_cmd("Microsoft.PowerShell");
+            tool.pin = Some([command.as_slice(), &cmd(&["--version", "{version}"])].concat());
+            tool.rollback = tool.pin.clone();
+            ready(&mut tool, "winget", command);
+            tool.resource = "winget".into();
+            tool.latest = latest.clone();
+            tool.status = status(&tool.current, &tool.latest);
+            tool.detail = "PowerShell · WinGet (Microsoft.PowerShell).".into();
+            tool.apply_policy(&self.config.policy(&tool.id), vec![latest.clone()]);
+            return tool;
+        } else {
+            tool.manager = "system".into();
+            tool.status = Status::Managed;
+            tool.detail = "PowerShell 7+ cài đặt hệ thống.".into();
+        }
+        let url = "https://api.github.com/repos/PowerShell/PowerShell/releases/latest";
+        if let Ok((meta, stale)) = self.metadata(url, || {
+            let value = get_json(agent, url)?;
+            let tag = value["tag_name"]
+                .as_str()
+                .and_then(version)
+                .context("GitHub release PowerShell thiếu tag_name")?;
+            Ok((Some(tag.clone()), vec![tag]))
+        }) {
+            tool.metadata_stale = stale;
+            if let Some(latest) = meta.latest {
+                tool.latest = latest;
+                if tool.update.is_some() {
+                    tool.status = status(&tool.current, &tool.latest);
+                } else if compare(&tool.current, &tool.latest)
+                    .is_some_and(|ord| ord != Ordering::Less)
+                {
+                    tool.status = Status::Current;
+                }
+            }
+            tool.apply_policy(&self.config.policy(&tool.id), meta.versions);
+        } else {
+            let versions = vec![tool.latest.clone()];
+            tool.apply_policy(&self.config.policy(&tool.id), versions);
+        }
+        tool
+    }
+
+    fn runtime_docker(&self, winget: Option<&Inventory>) -> Tool {
+        let mut tool = Tool::new("docker", "Docker CLI", "CLI", "system");
+        let Some(path) = find("docker") else {
+            return missing(tool);
+        };
+        tool.path = Some(path);
+        let probe = Probe::Command(cmd(&["docker", "--version"]));
+        tool.verify = Some(probe.clone());
+        match observe(&probe, self.config.scan_timeout_seconds, self.cancel) {
+            Ok(current) => tool.current = current,
+            Err(error) => return self.failed(tool, error),
+        }
+        tool.status = Status::Managed;
+        if let Some((desktop_ver, desktop_latest)) =
+            winget.and_then(|w| w.winget.get("Docker.DockerDesktop"))
+        {
+            tool.manager = "docker".into();
+            if compare(desktop_ver, desktop_latest) == Some(Ordering::Less) {
+                tool.detail = format!(
+                    "Docker Desktop {desktop_ver} có bản mới {desktop_latest} (cập nhật trong Docker Desktop hoặc `winget upgrade Docker.DockerDesktop`)."
+                );
+            } else {
+                tool.detail = format!("Docker Desktop {desktop_ver} (trình cập nhật tích hợp).");
+            }
+        } else {
+            tool.detail = "Docker CLI cài đặt hệ thống.".into();
+        }
+        tool.apply_policy(&self.config.policy(&tool.id), Vec::new());
+        tool
+    }
+
+    fn runtime_flutter(&self) -> Tool {
+        let mut tool = Tool::new("flutter", "Flutter SDK", "RUNTIME", "native");
+        let Some(path) = find("flutter") else {
+            return missing(tool);
+        };
+        tool.path = Some(path);
+        let probe = Probe::Command(cmd(&["flutter", "--version"]));
+        tool.verify = Some(probe.clone());
+        match observe(&probe, self.config.scan_timeout_seconds, self.cancel) {
+            Ok(current) => tool.current = current,
+            Err(error) => return self.failed(tool, error),
+        }
+        ready(&mut tool, "native", cmd(&["flutter", "upgrade"]));
+        tool.resource = "native:flutter".into();
+        tool.detail = "Flutter SDK · trình cập nhật tích hợp (`flutter upgrade`).".into();
+        tool.apply_policy(&self.config.policy(&tool.id), Vec::new());
+        tool
+    }
+
+    fn runtime_ruby(&self, winget: Option<&Inventory>, agent: &ureq::Agent) -> Tool {
+        let mut tool = Tool::new("ruby", "Ruby", "RUNTIME", UNKNOWN);
+        let Some(path) = find("ruby") else {
+            return missing(tool);
+        };
+        tool.path = Some(path.clone());
+        let probe = Probe::Command(cmd(&["ruby", "--version"]));
+        tool.verify = Some(probe.clone());
+        match observe(&probe, self.config.scan_timeout_seconds, self.cancel) {
+            Ok(current) => tool.current = current,
+            Err(error) => return self.failed(tool, error),
+        }
+        let norm = path.to_string_lossy().replace('/', "\\").to_lowercase();
+        let branch: Vec<&str> = tool.current.split('.').take(2).collect();
+        let branch_tag = if branch.len() == 2 {
+            format!("{}.{}", branch[0], branch[1])
+        } else {
+            String::new()
+        };
+        let winget_id = format!("RubyInstallerTeam.RubyWithDevKit.{branch_tag}");
+        if norm.contains("\\scoop\\") && find("scoop").is_some() {
+            ready(&mut tool, "scoop", cmd(&["scoop", "update", "ruby"]));
+            tool.detail = "Ruby cài qua Scoop.".into();
+        } else if norm.contains("\\chocolatey\\") && find("choco").is_some() {
+            ready(
+                &mut tool,
+                "choco",
+                cmd(&["choco", "upgrade", "ruby", "-y", "--no-progress"]),
+            );
+            tool.detail = "Ruby cài qua Chocolatey.".into();
+        } else if !branch_tag.is_empty()
+            && let Some((_, latest)) = winget.and_then(|w| w.winget.get(&winget_id))
+        {
+            let command = winget_upgrade_cmd(&winget_id);
+            ready(&mut tool, "winget", command);
+            tool.resource = "winget".into();
+            tool.latest = latest.clone();
+            tool.status = status(&tool.current, &tool.latest);
+            tool.detail = format!("Ruby · WinGet ({winget_id}).");
+            tool.apply_policy(&self.config.policy(&tool.id), vec![latest.clone()]);
+            return tool;
+        } else {
+            tool.manager = "system".into();
+            tool.status = Status::Managed;
+            tool.detail = "Ruby runtime cài đặt hệ thống.".into();
+        }
+        let url = "https://endoflife.date/api/ruby.json";
+        if let Ok((meta, stale)) = self.metadata(url, || {
+            let value = get_json(agent, url)?;
+            let (latest, versions) = parse_endoflife_releases(&value)
+                .context("Không đọc được danh mục phát hành Ruby")?;
+            Ok((Some(latest), versions))
+        }) {
+            tool.metadata_stale = stale;
+            let prefix = format!("{branch_tag}.");
+            let branch_latest = meta
+                .versions
+                .iter()
+                .find(|v| !branch_tag.is_empty() && v.starts_with(&prefix))
+                .cloned()
+                .or(meta.latest);
+            if let Some(latest) = branch_latest {
+                tool.latest = latest;
+                if tool.update.is_some() {
+                    tool.status = status(&tool.current, &tool.latest);
+                } else if compare(&tool.current, &tool.latest)
+                    .is_some_and(|ord| ord != Ordering::Less)
+                {
+                    tool.status = Status::Current;
+                }
+            }
+            tool.apply_policy(&self.config.policy(&tool.id), meta.versions);
+        } else {
+            let versions = vec![tool.latest.clone()];
+            tool.apply_policy(&self.config.policy(&tool.id), versions);
+        }
+        tool
+    }
+
+    fn runtime_zig(&self, winget: Option<&Inventory>, agent: &ureq::Agent) -> Tool {
+        let mut tool = Tool::new("zig", "Zig", "RUNTIME", UNKNOWN);
+        let Some(path) = find("zig") else {
+            return missing(tool);
+        };
+        tool.path = Some(path.clone());
+        let probe = Probe::Command(cmd(&["zig", "version"]));
+        tool.verify = Some(probe.clone());
+        match observe(&probe, self.config.scan_timeout_seconds, self.cancel) {
+            Ok(current) => tool.current = current,
+            Err(error) => return self.failed(tool, error),
+        }
+        let norm = path.to_string_lossy().replace('/', "\\").to_lowercase();
+        if norm.contains("\\scoop\\") && find("scoop").is_some() {
+            ready(&mut tool, "scoop", cmd(&["scoop", "update", "zig"]));
+            tool.detail = "Zig cài qua Scoop.".into();
+        } else if norm.contains("\\chocolatey\\") && find("choco").is_some() {
+            ready(
+                &mut tool,
+                "choco",
+                cmd(&["choco", "upgrade", "zig", "-y", "--no-progress"]),
+            );
+            tool.detail = "Zig cài qua Chocolatey.".into();
+        } else if let Some((_, latest)) = winget.and_then(|w| w.winget.get("zig.zig")) {
+            let command = winget_upgrade_cmd("zig.zig");
+            tool.pin = Some([command.as_slice(), &cmd(&["--version", "{version}"])].concat());
+            ready(&mut tool, "winget", command);
+            tool.resource = "winget".into();
+            tool.latest = latest.clone();
+            tool.status = status(&tool.current, &tool.latest);
+            tool.detail = "Zig · WinGet (zig.zig).".into();
+            tool.apply_policy(&self.config.policy(&tool.id), vec![latest.clone()]);
+            return tool;
+        } else {
+            tool.manager = "system".into();
+            tool.status = Status::Managed;
+            tool.detail = "Zig toolchain cài độc lập.".into();
+        }
+        let url = "https://ziglang.org/download/index.json";
+        if let Ok((meta, stale)) = self.metadata(url, || {
+            let value = get_json(agent, url)?;
+            let (latest, versions) =
+                parse_zig_releases(&value).context("Không đọc được danh mục phát hành Zig")?;
+            Ok((Some(latest), versions))
+        }) {
+            tool.metadata_stale = stale;
+            if let Some(latest) = meta.latest {
+                tool.latest = latest;
+                if tool.update.is_some() {
+                    tool.status = status(&tool.current, &tool.latest);
+                } else if compare(&tool.current, &tool.latest)
+                    .is_some_and(|ord| ord != Ordering::Less)
+                {
+                    tool.status = Status::Current;
+                }
+            }
+            tool.apply_policy(&self.config.policy(&tool.id), meta.versions);
+        } else {
+            let versions = vec![tool.latest.clone()];
+            tool.apply_policy(&self.config.policy(&tool.id), versions);
+        }
+        tool
+    }
+}
+
+fn winget_upgrade_cmd(pkg_id: &str) -> crate::model::Command {
+    cmd(&[
+        "winget",
+        "upgrade",
+        "--id",
+        pkg_id,
+        "--exact",
+        "--source",
+        "winget",
+        "--silent",
+        "--disable-interactivity",
+        "--accept-source-agreements",
+        "--accept-package-agreements",
+    ])
 }
 
 fn get_text(agent: &ureq::Agent, url: &str) -> Result<String> {
@@ -628,17 +1078,55 @@ pub(super) fn parse_node_lts(value: &Value) -> Option<(String, Vec<String>)> {
 }
 
 pub(super) fn parse_python_releases(value: &Value) -> Option<(String, Vec<String>)> {
+    parse_endoflife_releases(value)
+}
+
+pub(super) fn parse_endoflife_releases(value: &Value) -> Option<(String, Vec<String>)> {
     let list = value.as_array()?;
     let mut versions = Vec::new();
     for entry in list {
-        if let Some(latest) = entry["latest"].as_str().and_then(version) {
-            versions.push(latest);
+        if let Some(raw) = entry["latest"].as_str() {
+            let clean = raw.split('+').next().unwrap_or(raw);
+            if let Some(latest) = version(clean) {
+                versions.push(latest);
+            }
         }
     }
     let highest = versions
         .iter()
         .max_by(|a, b| compare(a, b).unwrap_or(Ordering::Equal))
         .cloned()?;
+    Some((highest, versions))
+}
+
+pub(super) fn parse_dotnet_sdk_releases(value: &Value) -> Option<(String, Vec<String>)> {
+    let list = value.get("releases-index")?.as_array()?;
+    let mut versions = Vec::new();
+    for entry in list {
+        if let Some(sdk) = entry["latest-sdk"].as_str().and_then(version) {
+            versions.push(sdk);
+        }
+    }
+    let highest = versions
+        .iter()
+        .max_by(|a, b| compare(a, b).unwrap_or(Ordering::Equal))
+        .cloned()?;
+    Some((highest, versions))
+}
+
+pub(super) fn parse_zig_releases(value: &Value) -> Option<(String, Vec<String>)> {
+    let map = value.as_object()?;
+    let mut versions = Vec::new();
+    for key in map.keys() {
+        if key == "master" {
+            continue;
+        }
+        if let Some(ver) = version(key) {
+            versions.push(ver);
+        }
+    }
+    versions.sort_by(|a, b| compare(b, a).unwrap_or(Ordering::Equal));
+    let highest = versions.first()?.clone();
     Some((highest, versions))
 }
 

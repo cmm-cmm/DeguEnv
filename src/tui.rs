@@ -979,12 +979,23 @@ impl Dashboard {
                     job.worker = available;
                     job.started = Some(Instant::now());
                     job.stage = "check".into();
+                    job.percent = None;
                 }
                 "done" => {
                     job.outcome = event.outcome;
+                    job.percent = None;
                     job.elapsed = job.started.map(|time| time.elapsed());
                 }
-                "stdout" | "stderr" => {}
+                "stdout" | "stderr" => {
+                    if let Some(sub) = infer_substage(&event.message)
+                        && sub != job.stage
+                    {
+                        job.stage = sub.into();
+                        if sub != "download" {
+                            job.percent = None;
+                        }
+                    }
+                }
                 step if step != job.stage => {
                     job.percent = None;
                     job.stage = step.into();
@@ -992,8 +1003,23 @@ impl Dashboard {
                 _ => {}
             }
             job.output.clone_from(&event.message);
-            if let Some(percent) = parse_percent(&event.message) {
-                job.percent = Some(percent);
+            if job.outcome.is_none()
+                && let Some(percent) = parse_percent(&event.message)
+            {
+                if percent >= 100 {
+                    // Download/substep reached 100%, but the job is still active
+                    // (installer/extract/verify still running): transition cleanly
+                    // instead of appearing frozen at 100%.
+                    job.percent = None;
+                    if matches!(
+                        job.stage.as_str(),
+                        "download" | "update" | "start" | "check"
+                    ) {
+                        job.stage = "install".into();
+                    }
+                } else {
+                    job.percent = Some(percent);
+                }
             }
         }
         let step = match event.outcome {
@@ -1042,6 +1068,26 @@ impl Dashboard {
         self.app
             .config
             .in_group(&tool.id, self.active_group.as_deref())
+    }
+
+    fn cycle_theme(&mut self) {
+        let next = self.appearance().theme.step(1);
+        self.app.config.ui.theme = next;
+        if let Some(draft) = &mut self.settings {
+            draft.current.ui.theme = next;
+        }
+        if !self.app.args.demo {
+            let _ = (|| -> Result<()> {
+                let lock = format!("config:{}", crate::php::path_key(&self.app.config_file));
+                let _guard = self.app.store.lock(&lock)?;
+                let mut stored =
+                    Config::load(&self.app.config_file, self.app.args.config.is_some())?;
+                stored.ui.theme = next;
+                write_json(&self.app.config_file, &stored)
+            })();
+        }
+        let name = next.label(self.appearance().language);
+        self.status = format!("{}: {name}", self.text("Giao diện", "Theme"));
     }
 
     fn cycle_group(&mut self) {
@@ -1356,6 +1402,14 @@ impl Dashboard {
     fn key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> Result<()> {
         if code == KeyCode::Char('c') && modifiers.contains(KeyModifiers::CONTROL) {
             self.stop();
+            return Ok(());
+        }
+        if code == KeyCode::Char('t')
+            && modifiers.contains(KeyModifiers::CONTROL)
+            && !self.searching
+            && !matches!(self.panel, Some(Panel::SaveGroup { .. }))
+        {
+            self.cycle_theme();
             return Ok(());
         }
         if self.searching {
@@ -2286,6 +2340,47 @@ fn outcome_text(outcome: Outcome, language: Language) -> &'static str {
         Outcome::Recovered => language.text("Đã xác minh", "Recovered"),
         Outcome::DryRun => language.text("Đã chạy thử", "Dry run"),
     }
+}
+
+fn infer_substage(text: &str) -> Option<&'static str> {
+    let lower = text.to_ascii_lowercase();
+    if [
+        "starting package install",
+        "installing ",
+        "installing...",
+        "upgrading to ",
+        "extracting",
+        "unpacking",
+        "compiling ",
+        "reifying",
+        "linking ",
+        "added ",
+        "changed ",
+        "removing ",
+    ]
+    .iter()
+    .any(|marker| lower.contains(marker))
+    {
+        return Some("install");
+    }
+    if [
+        "successfully verified",
+        "verifying installer",
+        "verifying hash",
+        "checksum",
+    ]
+    .iter()
+    .any(|marker| lower.contains(marker))
+    {
+        return Some("verify-hash");
+    }
+    if ["downloading", "fetching "]
+        .iter()
+        .any(|marker| lower.contains(marker))
+    {
+        return Some("download");
+    }
+    None
 }
 
 fn parse_percent(text: &str) -> Option<u16> {

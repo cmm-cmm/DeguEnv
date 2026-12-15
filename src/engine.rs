@@ -459,7 +459,7 @@ impl Engine<'_> {
                 }
                 if !running.is_empty() {
                     if let Ok((index, resource, entry, error)) =
-                        receive.recv_timeout(Duration::from_millis(80))
+                        receive.recv_timeout(Duration::from_millis(25))
                     {
                         running.remove(&resource);
                         session.tools[index] = entry;
@@ -471,7 +471,7 @@ impl Engine<'_> {
                         }
                     }
                 } else if !pending.is_empty() {
-                    thread::sleep(Duration::from_millis(80));
+                    thread::sleep(Duration::from_millis(25));
                 }
             }
         });
@@ -684,39 +684,51 @@ impl Engine<'_> {
                 );
             }
         }
+        let allow_elevate = allow_uac_elevation(&item.tool);
         for command in &item.repair {
             entry.step = "repair".into();
             self.store.transaction(entry)?;
-            self.command(id, "repair", command, cwd, false, None)?;
+            self.command(id, "repair", command, cwd, false, None, false)?;
         }
         entry.step = item.action.name().into();
         self.store.transaction(entry)?;
         let mut exec_command = item.command.clone();
         if item.tool.manager == "npm"
-            && item.tool.manager_update
             && exec_command.first().map(String::as_str) == Some("npm")
-            && let Some((node_exe, bundled_cli)) = crate::discovery::windows_bundled_npm_cli()
+            && let Some((node_exe, npm_cli)) =
+                crate::discovery::windows_npm_cli(item.tool.manager_update)
         {
             let mut rewritten = vec![
                 node_exe.to_string_lossy().into_owned(),
-                bundled_cli.to_string_lossy().into_owned(),
+                npm_cli.to_string_lossy().into_owned(),
             ];
             rewritten.extend(exec_command.iter().skip(1).cloned());
             exec_command = rewritten;
-            self.event(
-                id,
-                "prepare",
-                "Dùng npm đi kèm Node.js để tránh khóa thư mục khi tự cập nhật npm",
-            );
+            if item.tool.manager_update {
+                self.event(
+                    id,
+                    "prepare",
+                    "Dùng npm đi kèm Node.js để tránh khóa thư mục khi tự cập nhật npm",
+                );
+            }
         }
-        self.command(
+        let run_res = self.command(
             id,
             item.action.name(),
             &exec_command,
             cwd,
             true,
             npm_pkg.as_deref(),
-        )?;
+            allow_elevate,
+        );
+        if run_res.is_err()
+            && let Some(pkg) = npm_pkg.as_deref()
+        {
+            // Never leave orphaned npm staging dirs behind after failure/cancellation,
+            // otherwise subsequent manual `npm install -g` fails with ENOTEMPTY.
+            let _ = crate::discovery::cleanup_npm_staging_dirs(pkg);
+        }
+        run_res?;
         entry.step = "verify".into();
         self.store.transaction(entry)?;
         self.event(id, "verify", "Xác minh phiên bản sau tác vụ");
@@ -744,6 +756,7 @@ impl Engine<'_> {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn command(
         &self,
         id: &str,
@@ -752,9 +765,11 @@ impl Engine<'_> {
         cwd: Option<&std::path::Path>,
         retry: bool,
         npm_pkg: Option<&str>,
+        allow_elevate: bool,
     ) -> Result<()> {
         let mut current_cmd = command.to_vec();
         let mut forced_eexist = false;
+        let mut retried_online = false;
         let mut attempt = 0_u8;
         loop {
             self.event(id, step, &format!("{:?}", safe_args(&current_cmd)));
@@ -777,7 +792,8 @@ impl Engine<'_> {
                 Ok(()) => return Ok(()),
                 Err(error) => {
                     let text = format!("{error:#}");
-                    if cfg!(windows) && retry && permission_denied(&text) {
+                    let lower = text.to_ascii_lowercase();
+                    if cfg!(windows) && retry && allow_elevate && permission_denied(&text) {
                         self.event(
                             id,
                             "elevate",
@@ -800,9 +816,24 @@ impl Engine<'_> {
                         });
                     }
                     if retry
+                        && !retried_online
+                        && npm_pkg.is_some()
+                        && lower.contains("etarget")
+                        && !current_cmd.iter().any(|arg| arg == "--prefer-online")
+                    {
+                        retried_online = true;
+                        current_cmd.push("--prefer-online".into());
+                        self.event(
+                            id,
+                            "retry",
+                            "Cache npm chưa thấy phiên bản mới (ETARGET), thử lại với --prefer-online",
+                        );
+                        continue;
+                    }
+                    if retry
                         && !forced_eexist
                         && npm_pkg.is_some()
-                        && text.to_ascii_lowercase().contains("eexist")
+                        && lower.contains("eexist")
                         && !current_cmd.iter().any(|arg| arg == "--force")
                     {
                         forced_eexist = true;
@@ -882,6 +913,33 @@ fn finish(entry: &mut Transaction, outcome: Outcome, error: Option<String>) {
     entry.status = outcome;
     entry.finished_at = Some(now());
     entry.error = error;
+}
+
+fn allow_uac_elevation(tool: &Tool) -> bool {
+    // Never elevate user-profile package managers (npm/pnpm/cargo/uv/pipx):
+    // writing into %APPDATA% or %LOCALAPPDATA% as Administrator creates
+    // Admin-owned files/caches that break future non-admin manual updates.
+    if tool.manager == "npm" && crate::discovery::npm_prefix_in_user_profile() {
+        return false;
+    }
+    if matches!(
+        tool.manager.as_str(),
+        "pnpm" | "cargo" | "uv" | "pipx" | "rustup" | "volta" | "fnm"
+    ) {
+        return false;
+    }
+    if let Some(path) = &tool.path {
+        let norm = path.to_string_lossy().replace('/', "\\").to_lowercase();
+        for var in ["USERPROFILE", "APPDATA", "LOCALAPPDATA"] {
+            if let Some(base) = std::env::var_os(var) {
+                let base_norm = base.to_string_lossy().replace('/', "\\").to_lowercase();
+                if !base_norm.is_empty() && norm.starts_with(&base_norm) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
 }
 
 fn npm_package_name(item: &PlanItem) -> String {

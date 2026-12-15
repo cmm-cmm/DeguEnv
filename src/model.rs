@@ -162,6 +162,35 @@ pub enum Theme {
     #[default]
     Dark,
     Light,
+    Midnight,
+    Forest,
+    Amber,
+}
+
+impl Theme {
+    pub const ALL: [Self; 5] = [
+        Self::Dark,
+        Self::Light,
+        Self::Midnight,
+        Self::Forest,
+        Self::Amber,
+    ];
+
+    pub fn step(self, delta: i64) -> Self {
+        let idx = Self::ALL.iter().position(|t| *t == self).unwrap_or(0);
+        let next = (idx as isize + delta.signum() as isize).rem_euclid(Self::ALL.len() as isize);
+        Self::ALL[next as usize]
+    }
+
+    pub fn label(self, language: Language) -> &'static str {
+        match self {
+            Self::Dark => "Obsidian",
+            Self::Light => language.text("Sáng", "Light"),
+            Self::Midnight => "Midnight",
+            Self::Forest => "Forest",
+            Self::Amber => "Warm Dark",
+        }
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -231,9 +260,25 @@ impl Default for Config {
             ),
             ("Git tools", &["git", "lazygit", "gh"][..]),
             (
+                "DevOps & Shell",
+                &["pwsh", "docker", "git", "gh", "lazygit"][..],
+            ),
+            (
                 "Runtimes",
                 &[
-                    "rust", "node", "python", "go", "php", "composer", "bun", "deno",
+                    "rust",
+                    "node",
+                    "python",
+                    "go",
+                    "php",
+                    "composer",
+                    "java",
+                    "dotnet-sdk",
+                    "bun",
+                    "deno",
+                    "flutter",
+                    "ruby",
+                    "zig",
                 ][..],
             ),
             ("npm", &["npm:*", "pnpm:*"][..]),

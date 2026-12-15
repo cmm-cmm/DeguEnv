@@ -118,7 +118,25 @@ pub(super) fn draw(frame: &mut Frame, ui: &mut Dashboard, area: Rect) {
         let block = panel(setting.label(language), BORDER);
         let inner = block.inner(detail);
         frame.render_widget(block, detail);
-        let lines = vec![Line::from(span(MUTED, setting.detail(language)))];
+        let mut lines = vec![Line::from(span(MUTED, setting.detail(language)))];
+        if setting == Setting::Theme {
+            lines.push(Line::default());
+            lines.push(Line::from(vec![
+                span(MUTED, t("Bảng màu: ", "Palette: ")),
+                emph(super::TEAL, "▪ "),
+                emph(super::GREEN, "▪ "),
+                emph(super::AMBER, "▪ "),
+                emph(super::PURPLE, "▪ "),
+                emph(super::RED, "▪"),
+            ]));
+            lines.push(Line::from(span(
+                DIM,
+                t(
+                    "5 giao diện: Obsidian · Sáng · Midnight · Forest · Warm Dark (Ctrl+T đổi nhanh)",
+                    "5 themes: Obsidian · Light · Midnight · Forest · Warm Dark (Ctrl+T quick cycle)",
+                ),
+            )));
+        }
         frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: true }), inner);
     }
     let [notice, buttons] = Layout::horizontal([Constraint::Fill(1), Constraint::Length(28)])

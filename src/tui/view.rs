@@ -4,8 +4,8 @@ mod theme;
 
 use self::theme::{
     ALTERNATE, AMBER, BG, BORDER, DIM, GREEN, MUTED, PURPLE, RAISED, RED, SELECTED, SURFACE, TEAL,
-    TEXT, bar, elapsed, emph, light_color, panel, source_icon, span, spinner_frame, stage, status,
-    strong, style,
+    TEXT, bar, elapsed, emph, indeterminate_bar, panel, source_icon, span, spinner_frame, stage,
+    status, strong, style, theme_color,
 };
 use super::{Action, Activity, Dashboard, Filter, Focus, HitAreas, Job, Panel, Section, SortOrder};
 use crate::{
@@ -40,10 +40,11 @@ pub(super) fn draw(frame: &mut Frame, ui: &mut Dashboard) {
         }
         return;
     }
-    if ui.appearance().theme == Theme::Light {
+    let active_theme = ui.appearance().theme;
+    if active_theme != Theme::Dark {
         for cell in &mut frame.buffer_mut().content {
-            cell.fg = light_color(cell.fg, false);
-            cell.bg = light_color(cell.bg, true);
+            cell.fg = theme_color(active_theme, cell.fg, false);
+            cell.bg = theme_color(active_theme, cell.bg, true);
         }
     }
 }
@@ -1157,7 +1158,30 @@ fn dashboard_workers(frame: &mut Frame, area: Rect, ui: &Dashboard) {
             ),
         ])
     } else {
-        let done = (100 * counts.done / ui.jobs.len()) as u16;
+        let active_credit: usize = ui
+            .jobs
+            .iter()
+            .filter(|job| job.active())
+            .map(|job| {
+                job.percent.map_or_else(
+                    || match job.stage.as_str() {
+                        "verify" => 90,
+                        "install" | "activate" => 75,
+                        "verify-hash" | "extract" => 65,
+                        "elevate" => 40,
+                        "update" | "download" | "demo" => 25,
+                        _ => 10,
+                    },
+                    usize::from,
+                )
+            })
+            .sum();
+        let raw_done = ((counts.done * 100 + active_credit) / ui.jobs.len()).min(100) as u16;
+        let done = if ui.task.is_some() {
+            raw_done.min(99)
+        } else {
+            raw_done
+        };
         let length = usize::from(body.width.saturating_sub(18).clamp(2, 20));
         Line::from(vec![
             emph(PURPLE, format!("{}/{} ", counts.active, ui.worker_limit())),
@@ -1165,7 +1189,11 @@ fn dashboard_workers(frame: &mut Frame, area: Rect, ui: &Dashboard) {
                 MUTED,
                 format!("{} {}  ", counts.queued, language.text("chờ", "queued")),
             ),
-            bar(done, length, TEAL),
+            if ui.task.is_some() && counts.done == 0 && active_credit <= 25 {
+                indeterminate_bar(ui.tick, length, TEAL)
+            } else {
+                bar(done, length, TEAL)
+            },
             span(MUTED, format!(" {done}%")),
         ])
     };
@@ -1206,8 +1234,16 @@ fn dashboard_workers(frame: &mut Frame, area: Rect, ui: &Dashboard) {
                 line.push(span(
                     TEAL,
                     job.percent.map_or_else(
-                        || stage(&job.stage, ui.appearance().language).into(),
-                        |percent| format!("{percent}%"),
+                        || {
+                            format!(
+                                "{} {}",
+                                stage(&job.stage, ui.appearance().language),
+                                elapsed(job.elapsed())
+                            )
+                        },
+                        |percent| {
+                            format!("{} {percent}%", stage(&job.stage, ui.appearance().language))
+                        },
                     ),
                 ));
             } else {
@@ -1656,7 +1692,7 @@ mod tests {
         assert_eq!(ui.hits.navigation.len(), Section::ALL.len());
         assert_eq!(
             terminal.backend().buffer()[(0, 0)].bg,
-            light_color(BG, true)
+            theme_color(Theme::Light, BG, true)
         );
         ui.key(
             crossterm::event::KeyCode::F(5),
@@ -1850,5 +1886,63 @@ mod tests {
         .unwrap();
         assert!(ui.app.config.groups.contains_key("MyStack"));
         assert_eq!(ui.active_group.as_deref(), Some("MyStack"));
+
+        // Quick-cycle all 5 themes via Ctrl+T
+        let mut seen_themes = Vec::new();
+        for _ in 0..Theme::ALL.len() {
+            seen_themes.push(ui.appearance().theme);
+            ui.key(
+                crossterm::event::KeyCode::Char('t'),
+                crossterm::event::KeyModifiers::CONTROL,
+            )
+            .unwrap();
+        }
+        assert_eq!(seen_themes, Theme::ALL);
+        assert_eq!(ui.appearance().theme, Theme::Dark);
+
+        // Progress tracking transitions 100% download into active install stage without sticking at 100%
+        ui.jobs = vec![Job {
+            id: "node".into(),
+            name: "Node.js".into(),
+            version: "26.8.1 → 26.12.1".into(),
+            manager: "winget".into(),
+            stage: "queued".into(),
+            output: String::new(),
+            outcome: None,
+            percent: None,
+            worker: None,
+            started: None,
+            elapsed: None,
+        }];
+        ui.progress(crate::engine::Progress {
+            id: "node".into(),
+            step: "start".into(),
+            message: "Đã nhận tác vụ".into(),
+            outcome: None,
+        });
+        ui.progress(crate::engine::Progress {
+            id: "node".into(),
+            step: "stdout".into(),
+            message: "Downloading installer 64%".into(),
+            outcome: None,
+        });
+        assert_eq!(ui.jobs[0].stage, "download");
+        assert_eq!(ui.jobs[0].percent, Some(64));
+        ui.progress(crate::engine::Progress {
+            id: "node".into(),
+            step: "stdout".into(),
+            message: "Downloading installer 100%".into(),
+            outcome: None,
+        });
+        assert_eq!(ui.jobs[0].stage, "install");
+        assert_eq!(ui.jobs[0].percent, None);
+        ui.progress(crate::engine::Progress {
+            id: "node".into(),
+            step: "done".into(),
+            message: "Updated".into(),
+            outcome: Some(Outcome::Updated),
+        });
+        assert_eq!(ui.jobs[0].outcome, Some(Outcome::Updated));
+        assert_eq!(ui.jobs[0].percent, None);
     }
 }

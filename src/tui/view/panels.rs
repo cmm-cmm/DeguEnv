@@ -3,7 +3,7 @@ use super::{
     spinner,
     theme::{
         AMBER, BORDER, DIM, GREEN, MUTED, PURPLE, RAISED, RED, SELECTED, TEAL, TEXT, bar, elapsed,
-        emph, outcome_color, panel, span, stage, status, strong, style,
+        emph, indeterminate_bar, outcome_color, panel, span, stage, status, strong, style,
     },
     title,
 };
@@ -797,6 +797,8 @@ fn jobs(frame: &mut Frame, area: Rect, ui: &Dashboard) -> usize {
                         bar(percent, 9, TEAL),
                         span(TEAL, format!(" {percent}%")),
                     ]);
+                } else {
+                    detail.extend([span(MUTED, "   "), indeterminate_bar(ui.tick, 9, PURPLE)]);
                 }
                 vec![Line::from(detail), Line::from(span(MUTED, &job.output))]
             } else {
@@ -1216,10 +1218,10 @@ fn help_lines(language: Language) -> Vec<Line<'static>> {
                     ),
                 ),
                 (
-                    "S",
+                    "S · Ctrl+T",
                     language.text(
-                        "Thiết lập chương trình, ngôn ngữ và giao diện",
-                        "Program settings, language, and theme",
+                        "Cài đặt hoặc đổi nhanh giữa 5 giao diện (Obsidian / Sáng / Midnight / Forest / Warm Dark)",
+                        "Settings or quick-cycle 5 themes (Obsidian / Light / Midnight / Forest / Warm Dark)",
                     ),
                 ),
                 (

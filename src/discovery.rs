@@ -2,7 +2,8 @@ mod fast_local;
 mod runtimes;
 
 pub(crate) use self::fast_local::{
-    cleanup_npm_staging_dirs, read_npm_installed_version, windows_bundled_npm_cli,
+    cleanup_npm_staging_dirs, npm_prefix_in_user_profile, read_npm_installed_version,
+    windows_npm_cli,
 };
 use self::{
     fast_local::{fast_cargo_inventory, fast_npm_inventory},
@@ -1301,10 +1302,23 @@ fn parse_winget(output: &str) -> BTreeMap<String, (String, String)> {
         "OpenJS.NodeJS",
         "OpenJS.NodeJS.LTS",
         "GoLang.Go",
+        "Microsoft.PowerShell",
+        "Docker.DockerDesktop",
+        "zig.zig",
         "Python.Python.3.12",
         "Python.Python.3.13",
         "Python.Python.3.14",
         "Python.Python.3.15",
+        "EclipseAdoptium.Temurin.17.JDK",
+        "EclipseAdoptium.Temurin.21.JDK",
+        "EclipseAdoptium.Temurin.25.JDK",
+        "Microsoft.OpenJDK.21",
+        "Microsoft.DotNet.SDK.8",
+        "Microsoft.DotNet.SDK.9",
+        "Microsoft.DotNet.SDK.10",
+        "Microsoft.DotNet.SDK.11",
+        "RubyInstallerTeam.RubyWithDevKit.3.3",
+        "RubyInstallerTeam.RubyWithDevKit.3.4",
     ];
     for id in BUILTINS.iter().filter_map(|tool| tool.winget).chain(extra) {
         for line in output.split(['\r', '\n']) {
@@ -1585,6 +1599,26 @@ version = "1.90.0 (1159e78c4 2025-09-14)"
             runtimes::parse_composer_versions(&composer_json).unwrap();
         assert_eq!(composer_latest, "2.11.4");
         assert_eq!(composer_versions, vec!["2.11.4", "2.2.34"]);
+
+        let dotnet_json = serde_json::json!({
+            "releases-index": [
+                { "channel-version": "11.0", "latest-sdk": "11.0.101" },
+                { "channel-version": "10.0", "latest-sdk": "10.0.405" }
+            ]
+        });
+        let (dotnet_latest, dotnet_versions) =
+            runtimes::parse_dotnet_sdk_releases(&dotnet_json).unwrap();
+        assert_eq!(dotnet_latest, "11.0.101");
+        assert_eq!(dotnet_versions, vec!["11.0.101", "10.0.405"]);
+
+        let zig_json = serde_json::json!({
+            "master": { "version": "0.15.0-dev" },
+            "0.14.0": { "date": "2025-03-04" },
+            "0.13.0": { "date": "2024-06-07" }
+        });
+        let (zig_latest, zig_versions) = runtimes::parse_zig_releases(&zig_json).unwrap();
+        assert_eq!(zig_latest, "0.14.0");
+        assert_eq!(zig_versions, vec!["0.14.0", "0.13.0"]);
     }
 
     #[test]

@@ -116,30 +116,56 @@ pub(super) fn cleanup_npm_staging_dirs_in(root: &Path, package_name: &str) -> us
     removed
 }
 
-pub(crate) fn windows_bundled_npm_cli() -> Option<(PathBuf, PathBuf)> {
+pub(crate) fn windows_npm_cli(self_update: bool) -> Option<(PathBuf, PathBuf)> {
     #[cfg(not(windows))]
     {
+        let _ = self_update;
         None
     }
     #[cfg(windows)]
     {
         let node = find("node")?;
         let node_dir = node.parent()?;
-        let cli = node_dir.join("node_modules/npm/bin/npm-cli.js");
-        if !cli.is_file() {
-            return None;
-        }
-        if let Some(global_nm) = npm_global_node_modules() {
-            let bundled_nm = node_dir.join("node_modules");
-            if global_nm
-                .to_string_lossy()
-                .eq_ignore_ascii_case(&bundled_nm.to_string_lossy())
-            {
+        let bundled_cli = node_dir.join("node_modules/npm/bin/npm-cli.js");
+        if self_update {
+            if !bundled_cli.is_file() {
                 return None;
             }
+            if let Some(global_nm) = npm_global_node_modules() {
+                let bundled_nm = node_dir.join("node_modules");
+                if global_nm
+                    .to_string_lossy()
+                    .eq_ignore_ascii_case(&bundled_nm.to_string_lossy())
+                {
+                    return None;
+                }
+            }
+            return Some((node, bundled_cli));
         }
-        Some((node, cli))
+        if let Some(global_nm) = npm_global_node_modules() {
+            let global_cli = global_nm.join("npm/bin/npm-cli.js");
+            if global_cli.is_file() {
+                return Some((node, global_cli));
+            }
+        }
+        bundled_cli.is_file().then_some((node, bundled_cli))
     }
+}
+
+pub(crate) fn npm_prefix_in_user_profile() -> bool {
+    let Some(nm) = npm_global_node_modules() else {
+        return false;
+    };
+    let norm = nm.to_string_lossy().replace('/', "\\").to_lowercase();
+    for var in ["USERPROFILE", "APPDATA", "LOCALAPPDATA", "HOME"] {
+        if let Some(base) = env::var_os(var) {
+            let base_norm = base.to_string_lossy().replace('/', "\\").to_lowercase();
+            if !base_norm.is_empty() && norm.starts_with(&base_norm) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 pub(super) fn fast_npm_inventory() -> Option<Inventory> {

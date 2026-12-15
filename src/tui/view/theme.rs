@@ -1,5 +1,5 @@
 use crate::{
-    model::{Language, Status},
+    model::{Language, Status, Theme},
     state::Outcome,
 };
 use ratatui::{
@@ -30,6 +30,16 @@ pub(super) fn spinner_frame(tick: usize) -> &'static str {
     SPINNER[tick % SPINNER.len()]
 }
 
+pub(super) fn theme_color(theme: Theme, color: Color, background: bool) -> Color {
+    match theme {
+        Theme::Dark => color,
+        Theme::Light => light_color(color, background),
+        Theme::Midnight => midnight_color(color),
+        Theme::Forest => forest_color(color),
+        Theme::Amber => amber_color(color),
+    }
+}
+
 pub(super) fn light_color(color: Color, background: bool) -> Color {
     match (color, background) {
         (BG, true) => Color::Rgb(239, 244, 249),
@@ -51,6 +61,66 @@ pub(super) fn light_color(color: Color, background: bool) -> Color {
         (AMBER, true) => Color::Rgb(254, 231, 181),
         (RED, false) => Color::Rgb(160, 42, 70),
         (RED, true) => Color::Rgb(255, 219, 226),
+        _ => color,
+    }
+}
+
+fn midnight_color(color: Color) -> Color {
+    match color {
+        BG => Color::Rgb(9, 15, 28),
+        SURFACE => Color::Rgb(14, 22, 41),
+        ALTERNATE => Color::Rgb(17, 27, 48),
+        RAISED => Color::Rgb(22, 34, 58),
+        SELECTED => Color::Rgb(25, 50, 82),
+        BORDER => Color::Rgb(47, 65, 98),
+        TEXT => Color::Rgb(226, 233, 246),
+        MUTED => Color::Rgb(133, 151, 184),
+        DIM => Color::Rgb(86, 103, 136),
+        TEAL => Color::Rgb(92, 200, 255),
+        PURPLE => Color::Rgb(196, 167, 255),
+        GREEN => Color::Rgb(100, 223, 170),
+        AMBER => Color::Rgb(255, 158, 100),
+        RED => Color::Rgb(255, 117, 143),
+        _ => color,
+    }
+}
+
+fn forest_color(color: Color) -> Color {
+    match color {
+        BG => Color::Rgb(9, 17, 14),
+        SURFACE => Color::Rgb(14, 25, 21),
+        ALTERNATE => Color::Rgb(18, 31, 26),
+        RAISED => Color::Rgb(23, 40, 33),
+        SELECTED => Color::Rgb(26, 59, 46),
+        BORDER => Color::Rgb(46, 74, 62),
+        TEXT => Color::Rgb(225, 239, 232),
+        MUTED => Color::Rgb(132, 163, 148),
+        DIM => Color::Rgb(84, 110, 98),
+        TEAL => Color::Rgb(82, 214, 168),
+        PURPLE => Color::Rgb(181, 168, 240),
+        GREEN => Color::Rgb(122, 229, 130),
+        AMBER => Color::Rgb(234, 179, 84),
+        RED => Color::Rgb(238, 123, 130),
+        _ => color,
+    }
+}
+
+fn amber_color(color: Color) -> Color {
+    match color {
+        BG => Color::Rgb(18, 16, 14),
+        SURFACE => Color::Rgb(26, 23, 20),
+        ALTERNATE => Color::Rgb(32, 28, 24),
+        RAISED => Color::Rgb(40, 35, 30),
+        SELECTED => Color::Rgb(61, 46, 30),
+        BORDER => Color::Rgb(77, 67, 57),
+        TEXT => Color::Rgb(239, 230, 218),
+        MUTED => Color::Rgb(168, 153, 134),
+        DIM => Color::Rgb(115, 102, 87),
+        TEAL => Color::Rgb(232, 168, 73),
+        PURPLE => Color::Rgb(211, 155, 214),
+        GREEN => Color::Rgb(152, 195, 121),
+        AMBER => Color::Rgb(240, 138, 75),
+        RED => Color::Rgb(232, 111, 111),
         _ => color,
     }
 }
@@ -98,6 +168,7 @@ pub(super) fn source_icon(manager: &str) -> &'static str {
         "dotnet" => "+",
         "brew" => "~",
         "php-portable" | "composer" => "#",
+        "docker" => "▫",
         "custom" => "@",
         "system" => "•",
         _ => "·",
@@ -125,8 +196,10 @@ pub(super) fn stage(stage: &str, language: Language) -> &'static str {
         "start" | "check" => language.text("Kiểm tra", "Check"),
         "update" | "demo" => language.text("Cập nhật", "Updates"),
         "preflight" => language.text("Kiểm tra PHP", "Check PHP"),
-        "download" => language.text("Tải ZIP", "Download ZIP"),
+        "download" => language.text("Tải xuống", "Downloading"),
+        "verify-hash" => language.text("Xác minh tệp", "Verifying file"),
         "extract" => language.text("Giải nén", "Extract"),
+        "install" => language.text("Đang cài đặt", "Installing"),
         "migrate" => language.text("Chuyển cấu hình", "Migrate configuration"),
         "validate" => language.text("Nạp thử", "Validate staging"),
         "backup" => language.text("Sao lưu", "Back up"),
@@ -159,6 +232,19 @@ pub(super) fn bar(percent: u16, width: usize, color: Color) -> Span<'static> {
         format!("{}{}", "━".repeat(fill), "─".repeat(width - fill)),
         style(color),
     )
+}
+
+pub(super) fn indeterminate_bar(tick: usize, width: usize, color: Color) -> Span<'static> {
+    let width = width.max(3);
+    let seg = (width / 3).max(2);
+    let pos = tick % width;
+    let track: String = (0..width)
+        .map(|i| {
+            let dist = (i + width - pos) % width;
+            if dist < seg { '━' } else { '─' }
+        })
+        .collect();
+    Span::styled(track, style(color))
 }
 
 pub(super) fn elapsed(duration: Duration) -> String {

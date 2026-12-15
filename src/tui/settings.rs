@@ -1,6 +1,6 @@
 use crate::{
     App,
-    model::{Config, Language, Level, LogConfig, Provider, Theme, UiSettings},
+    model::{Config, Language, Level, LogConfig, Provider, UiSettings},
     state::write_json,
 };
 use anyhow::{Context, Result};
@@ -288,11 +288,7 @@ impl Setting {
                 Language::En => "English",
             }
             .into(),
-            Self::Theme => match values.ui.theme {
-                Theme::Dark => language.text("Tối", "Dark"),
-                Theme::Light => language.text("Sáng", "Light"),
-            }
-            .into(),
+            Self::Theme => values.ui.theme.label(language).into(),
             Self::Workers => values.workers.to_string(),
             Self::IncludeNpm => state(values.include_npm).into(),
             Self::SameMajor => state(values.same_major).into(),
@@ -331,10 +327,7 @@ impl Setting {
                 }
             }
             Self::Theme => {
-                values.ui.theme = match values.ui.theme {
-                    Theme::Dark => Theme::Light,
-                    Theme::Light => Theme::Dark,
-                }
+                values.ui.theme = values.ui.theme.step(delta);
             }
             Self::Workers => values.workers = step(values.workers as u64, 1, 1, 16) as usize,
             Self::IncludeNpm => values.include_npm = !values.include_npm,
@@ -502,6 +495,7 @@ pub(super) fn load_demo(app: &mut App) -> Result<()> {
 mod tests {
     use super::*;
     use crate::Args;
+    use crate::model::Theme;
     use clap::Parser;
 
     #[test]
