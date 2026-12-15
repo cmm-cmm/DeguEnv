@@ -14,6 +14,8 @@
 </p>
 
 <p align="center">
+  <a href="https://deguenv.konexforge.com/"><img src="https://img.shields.io/badge/Website-deguenv.konexforge.com-00B4E6.svg" alt="Website" /></a>
+  <a href="https://github.com/cmm-cmm/DeguEnv/releases/latest"><img src="https://img.shields.io/github/v/release/cmm-cmm/DeguEnv?color=22C55E" alt="Latest Release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-00B4E6.svg" alt="License: MIT" /></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.89%2B-FF8A3D.svg" alt="Rust 1.89+" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-0B1F3B.svg" alt="Platforms" />
@@ -36,6 +38,15 @@ DeguEnv is built by [KonexForge](https://konexforge.com/).
 ---
 
 ## Installation & Quick Start
+
+### Prebuilt Binaries (Windows x64 & Linux x64)
+
+Download the latest standalone archive with `SHA256SUMS` from [GitHub Releases](https://github.com/cmm-cmm/DeguEnv/releases/latest):
+
+- **Windows x64**: `deguenv-vX.Y.Z-windows-x86_64.zip`
+- **Linux x64**: `deguenv-vX.Y.Z-linux-x86_64.tar.gz`
+
+### Build from Source / Cargo
 
 Requires **Rust 1.89+**. On Windows (MSVC target), Visual Studio Build Tools with the C++ workload and Windows SDK are required to compile from source.
 

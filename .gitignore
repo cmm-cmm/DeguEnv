@@ -1,4 +1,5 @@
 /target/
 /.deguenv/
+/.wrangler/
 /deguenv.config.json
 *.log

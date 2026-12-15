@@ -1,8 +1,20 @@
+# Continuous Integration: formatting, Clippy, tests, and website metadata checks
+# on Windows x64 and Linux x64. Called automatically on push/PR and by release.yml.
 name: CI
 
-# Temporarily set to manual trigger only (re-enable push/pull_request when ready)
 on:
+  push:
+    branches: [dev, main]
+  pull_request:
   workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -11,23 +23,69 @@ jobs:
   check:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
+
       - name: Check formatting
         run: cargo fmt --check
+
       - name: Run Clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --all-targets --locked -- -D warnings
+
       - name: Run Tests
         run: cargo test --locked
-      - name: Build Release Binary
-        run: cargo build --release --locked
+
+      - name: Verify website metadata and changelog consistency
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import re
+          import tomllib
+
+          version = tomllib.loads(pathlib.Path("Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
+          changelog = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          assert re.search(rf"^## \[{re.escape(version)}\]", changelog, re.M), (
+              f"CHANGELOG.md is missing a section for ## [{version}]"
+          )
+
+          for html_path in ("site/index.html", "site/vi/index.html"):
+              html = pathlib.Path(html_path).read_text(encoding="utf-8")
+              scripts = re.findall(
+                  r'<script type="application/ld\+json">(.*?)</script>',
+                  html,
+                  flags=re.S,
+              )
+              assert scripts, f"{html_path} has no JSON-LD script block"
+              found_version = None
+              for block in scripts:
+                  data = json.loads(block)
+                  for node in data.get("@graph", []):
+                      if node.get("@type") == "SoftwareApplication":
+                          found_version = node.get("softwareVersion")
+              assert found_version == version, (
+                  f"{html_path} softwareVersion={found_version!r} != Cargo.toml {version!r}"
+              )
+              assert f"v{version}" in html, f"{html_path} is missing visible version v{version}"
+
+          llms = pathlib.Path("site/llms.txt").read_text(encoding="utf-8")
+          assert f"v{version}" in llms, f"site/llms.txt is missing v{version}"
+          print(f"Verified metadata consistency for DeguEnv v{version}")
+          PY

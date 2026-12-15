@@ -1706,7 +1706,10 @@ mod tests {
         assert_eq!(ui.hits.navigation.len(), Section::ALL.len());
         assert!(screen.contains("DeguEnv"), "{screen}");
         assert!(screen.contains("Sản phẩm của KonexForge"), "{screen}");
-        assert!(screen.contains("https://konexforge.com/"), "{screen}");
+        assert!(
+            screen.contains("https://deguenv.konexforge.com/"),
+            "{screen}"
+        );
         ui.open_section(Section::Tools);
         let php = ui
             .visible()

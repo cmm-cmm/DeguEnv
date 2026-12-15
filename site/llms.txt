@@ -6,11 +6,11 @@ Key facts:
 
 - Platforms: Windows x64 (Windows Terminal, PowerShell, conhost) and Linux x64.
 - Command: `deguenv` (interactive TUI by default, or headless CLI via `--check`, `--plan`, `--doctor`, `--update-all --yes`).
-- Current release: v0.1.0 (MIT License, Rust 1.89+, standalone native binary with zero Node.js runtime dependency).
+- Current release: v0.2.0 (MIT License, Rust 1.89+, standalone native binary with zero Node.js runtime dependency).
 - Installation:
   - Cargo (available now): `cargo install --git https://github.com/cmm-cmm/DeguEnv --locked` or build from source with `cargo build --release --locked`.
   - npm / npx: Coming soon (package publishing is planned; no npm/npx command is live yet).
-  - Prebuilt GitHub Release binaries (Windows .zip / Linux .tar.gz): Coming soon.
+  - Prebuilt GitHub Release binaries (Windows .zip / Linux .tar.gz + SHA256SUMS): Available now at https://github.com/cmm-cmm/DeguEnv/releases/latest.
 - Supported AI CLIs & Local LLMs (14): Claude Code (`claude`), Codex CLI (`codex`), GitHub Copilot (`copilot`), Antigravity CLI (`agy`), Gemini CLI (`gemini`), Qwen Code (`qwen`), OpenCode (`opencode`), Herdr (`herdr`), Cline CLI (`cline`), Amp CLI (`amp`), Goose (`goose`), Aider (`aider`), Kiro CLI (`kiro-cli`), Ollama (`ollama`).
 - Supported Core Runtimes (13+): Rust (`rustup`), Node.js (WinGet `OpenJS.NodeJS`/`LTS`, Volta, fnm, Scoop, Chocolatey), Python (`pymanager`, uv, pyenv, WinGet, Scoop, Chocolatey), Go, C/C++ (GCC via MSYS2 `pacman`/WinLibs/Scoop/Choco, Clang/LLVM, CMake), Java JDK (Temurin/OpenJDK), .NET SDK, Windows Portable PHP (atomic upgrade + SHA-256 + rollback), Composer (`composer self-update`), Bun, Deno (pin/rollback), Flutter SDK, Ruby, Zig.
 - Supported Shell, DevOps & Package Managers: Git, Lazygit, GitHub CLI (`gh`), PowerShell 7+ (`pwsh`), Docker Desktop / Docker CLI, npm, pnpm (including `pnpm self-update`), pipx, uv tool, .NET global tools, Cargo binaries, Homebrew, and user-defined `customTools`.
