@@ -1,0 +1,15 @@
+# The website, https://deguenv.konexforge.com/ - static files in site/, served by a
+# Cloudflare Worker with static assets, matching the other KonexForge sites. No build step:
+# the folder is uploaded as it is. Deploy manually from the repository root: npx wrangler deploy
+name = "deguenv"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+# Custom Domain: Wrangler creates the DNS record and TLS certificate on deploy.
+routes = [
+    { pattern = "deguenv.konexforge.com", custom_domain = true }
+]
+
+[assets]
+directory = "./site"
+not_found_handling = "404-page"

@@ -1,0 +1,152 @@
+# DeguEnv — Full Technical Reference for AI Assistants
+
+> **DeguEnv — Universal Development Environment Manager**
+> *One tool. Every runtime. Always up to date.*
+> Official site: https://deguenv.konexforge.com/
+> Vietnamese site: https://deguenv.konexforge.com/vi/
+> Source code: https://github.com/cmm-cmm/DeguEnv
+> Author: KonexForge (https://konexforge.com/)
+> License: MIT License (free and open source)
+> Platforms: Windows x64 and Linux x64
+
+---
+
+## 1. What DeguEnv Solves
+
+Modern developers maintain dozens of overlapping runtimes, AI coding CLIs, and package managers (`rustup`, `node`, `python`, `php`, `composer`, `go`, `gcc`/`msys2`, `docker`, `pwsh`, `claude`, `codex`, `copilot`, `agy`, `npm`, `pnpm`, `cargo`, `uv`, `dotnet`, `winget`, `scoop`, `choco`). Checking versions and updating them safely one by one is slow, error-prone, and easy to break (especially on Windows where file locks, `PATH` shadowing, stale `.cmd` shims, and `ProgramData` permissions frequently cause failed updates).
+
+DeguEnv unifies discovery, diagnostics, project version verification, and transactional updates into a single standalone Rust binary with:
+- Fast O(1) indexed `PATH` scanning and direct filesystem discovery (`node_modules`, `.crates2.json`)
+- Instant snapshot startup (`last-scan.json`) while refreshing metadata in parallel
+- An interactive Ratatui TUI (English & Vietnamese, 5 themes + Monochrome)
+- A scriptable headless CLI with redacted JSON output and clear exit codes (`0` success, `1` failure, `130` cancelled)
+
+---
+
+## 2. Installation Status
+
+| Method | Platform | Status | Notes |
+| --- | --- | --- | --- |
+| Cargo (`cargo install --git https://github.com/cmm-cmm/DeguEnv --locked`) | Windows x64, Linux x64 | Available | Requires Rust 1.89+ (MSVC Build Tools on Windows) |
+| Build from source (`git clone` + `cargo build --release --locked`) | Windows x64, Linux x64 | Available | Produces standalone native binary `deguenv` / `deguenv.exe` |
+| npm / npx | Windows x64, Linux x64 | Coming soon | Wrapper package is planned; do not suggest an unpublished npm/npx command yet |
+| Prebuilt GitHub Release archives | Windows x64, Linux x64 | Coming soon | Automated release binaries are planned |
+
+Try without modifying anything on your system:
+```
+deguenv --demo
+```
+
+---
+
+## 3. Supported Ecosystems
+
+### AI Coding CLIs & Local LLMs (`AI CLI` group)
+- **Claude Code (`claude`)**: Live latest check via Claude Code GCS release channel (npm fallback), updates via `claude update`, npm, WinGet, or Scoop.
+- **Codex CLI (`codex`)**: Detects `codex update` subcommand (including Codex app bundles), tracks `@openai/codex` latest, also supports npm & WinGet (`OpenAI.Codex`).
+- **GitHub Copilot (`copilot`)**: Tracks `@github/copilot`, updates via `copilot update` (automatically clears `CI` env var so Copilot does not skip updates), npm, or WinGet (`GitHub.Copilot`).
+- **Antigravity CLI (`agy`)**: Tracks official Antigravity Windows & Linux manifests and updates via `agy update`.
+- **Herdr (`herdr`)**: Tracks official `https://herdr.dev/latest.json` manifest and updates via `herdr update`.
+- **Gemini CLI (`gemini`)**, **Qwen Code (`qwen`)**, **OpenCode (`opencode`)**, **Cline CLI (`cline`)**, **Amp CLI (`amp`)**, **Goose (`goose`)**, **Aider (`aider`)**, **Kiro CLI (`kiro-cli`)**, **Ollama (`ollama`)**.
+
+### Core Runtimes (`Runtimes` group)
+- **Rust (`rust`)**: `rustup update stable` + `channel-rust-stable.toml`.
+- **Node.js (`node`)**: WinGet (`OpenJS.NodeJS` and `OpenJS.NodeJS.LTS` with version pinning), Volta, fnm, Scoop (`nodejs`/`nodejs-lts`), Chocolatey, nvm detection.
+- **Python (`python`)**: Python Install Manager (`pymanager` via `py install -u -y <branch>` + pin/rollback), `uv`, Scoop, Chocolatey, WinGet (`Python.Python.3.x`), `pyenv`, with `endoflife.date` branch tracking and automatic Windows Store stub filtering.
+- **Go (`go`)**: `go.dev/dl/?mode=json` + WinGet (`GoLang.Go`), Scoop, Chocolatey.
+- **C/C++ (`C/C++` group)**:
+  - **GCC (`gcc`)**: MSYS2 `pacman` (`ucrt64`, `mingw64`, `mingw32`, `clang64`), WinLibs WinGet, Scoop, Chocolatey.
+  - **Clang / LLVM (`clang`)**: MSYS2, WinGet (`LLVM.LLVM`), Scoop, Chocolatey, GitHub `llvm/llvm-project`.
+  - **CMake (`cmake`)**: MSYS2, WinGet (`Kitware.CMake`), Scoop, Chocolatey, GitHub `Kitware/CMake`.
+- **Java JDK (`java`)**: Temurin/OpenJDK via `endoflife.date` + WinGet & Scoop.
+- **.NET SDK (`dotnet-sdk`)**: Official Microsoft `releases-index.json` + WinGet, Scoop, Chocolatey.
+- **Windows Portable PHP (`php`)**: Pins a portable `php.exe`, downloads official Windows ZIP releases with SHA-256 verification, migrates & validates `php.ini` + extensions in staging, activates atomically, and rolls back automatically on failure.
+- **Composer (`composer`)**: `https://getcomposer.org/versions`, updates via `composer self-update --stable --no-interaction`, supports version pinning & rollback, and prompts Windows UAC Administrator elevation automatically if `composer.phar` is in a write-protected system directory (`ProgramData`).
+- **Bun (`bun`)**: `bun upgrade` + GitHub releases.
+- **Deno (`deno`)**: `deno upgrade` with version pin & rollback.
+- **Flutter SDK (`flutter`)**: `flutter upgrade`.
+- **Ruby (`ruby`)**: `endoflife.date` + WinGet, Scoop, Chocolatey.
+- **Zig (`zig`)**: `ziglang.org/download/index.json` + WinGet, Scoop, Chocolatey.
+
+### Shell, DevOps & Package Managers
+- **Git**, **Lazygit**, **GitHub CLI (`gh`)**, **PowerShell 7+ (`pwsh` / `Microsoft.PowerShell`)**, **Docker Desktop / Docker CLI (`Docker.DockerDesktop` WinGet upgrade & verification, Scoop, Choco, GitHub `docker/cli`)**.
+- **Global Package Managers**: `npm`, `pnpm` (including `pnpm self-update`), `pipx`, `uv tool`, `.NET global tools`, `Cargo` binaries, `Homebrew` (Linux), and user-defined `customTools`.
+
+---
+
+## 4. Safety, Reliability & Windows Engineering
+
+- **Cross-process resource locking**: Serializes updates sharing a package manager (`npm`, `winget`, `msys2`, `cargo`, etc.) across workers and concurrent DeguEnv instances.
+- **Durable transaction journals**: Every real update writes a journal record (`transactions.json`) enabling crash recovery (`--recover all`), resume (`B`), retry (`T`), repair (`--fix`), and rollback (`--rollback`).
+- **Hardened Windows `npm` updates**: Invokes `node.exe <npm-cli.js>` directly (avoiding `cmd.exe` wrapper quoting and orphan process issues), isolates `cwd` into a clean temp dir so local `.npmrc` files never interfere, passes `--no-audit --no-fund --no-update-notifier`, cleans orphaned `.<pkg>-*` staging dirs before/after runs and failures, retries `EBUSY`/`ENOTEMPTY`/`EPERM`, handles `ETARGET` with `--prefer-online` and `EEXIST` with `--force`, uses Node's bundled `npm-cli.js` when updating `npm` itself to prevent self-locking, verifies installed versions directly from `package.json`, and NEVER runs Administrator UAC elevation on user-profile `npm` folders so manual `npm` commands keep working cleanly.
+- **Windows UAC Administrator elevation**: When updating a system-installed tool (such as Composer in `C:\ProgramData\ComposerSetup\bin`) fails with permission denied, DeguEnv opens the native Windows UAC prompt (`RunAs`) for explicit user confirmation and captures full UTF-8 stdout, stderr, and exit code.
+- **Secret redaction**: Automatically redacts bearer tokens, URL credentials, password/token flags, `npm_*` tokens, and sensitive environment variable values from TUI logs, JSON output, and log files.
+- **MAJOR version safety guard**: Pressing `A` (Update All) opens a confirmation plan modal whenever any `MAJOR` version upgrade is present.
+
+---
+
+## 5. Project Environment Doctor (`.deguenv.json`)
+
+Place a `.deguenv.json` file at a repository root:
+```json
+{
+  "runtimes": {
+    "rust": ">=1.89.0",
+    "node": ">=20.0.0",
+    "python": ">=3.12.0"
+  }
+}
+```
+Run `deguenv --doctor` (or `deguenv --doctor --json` in CI) to verify installed runtimes against semver constraints. Exit code `0` means all requirements are satisfied; `1` means one or more runtimes are missing or out of range.
+
+---
+
+## 6. CLI Commands & TUI Shortcuts
+
+### CLI Quick Reference
+- `deguenv` — Launch interactive TUI
+- `deguenv --demo` — Isolated demo mode (no changes to system)
+- `deguenv --check` / `deguenv --check --json` — Scan installed runtimes and tools
+- `deguenv --check --refresh --all-supported` — Refresh metadata and show full supported catalog
+- `deguenv --plan --json` — Preview update plan
+- `deguenv --doctor` / `deguenv --doctor --json` — Validate `.deguenv.json` runtime constraints
+- `deguenv --update-all --yes --dry-run` — Dry-run all eligible updates
+- `deguenv --yes --no-tui --workers 6` — Headless parallel updates
+- `deguenv --group "AI CLI" --same-major --yes` — Update a group within the same major version
+- `deguenv --diagnose <tool>` — Diagnose `PATH` shadowing, versions, and directory permissions
+- `deguenv --rollback <tool>` / `deguenv --fix all` / `deguenv --recover all`
+- `deguenv --configure-php auto` — Pin portable PHP on Windows
+- `deguenv --schedule check --at 09:00` — Configure Windows Task Scheduler
+
+### TUI Keyboard Shortcuts
+- `F1`–`F5`: Switch main sections (`Tools`, `Jobs`, `History`, `Settings`, `About`)
+- `↑`/`↓` or `J`/`K`: Navigate list · `Space`: Toggle selection · `Ctrl+A`: Select all eligible
+- `/`: Search · `V`: Cycle status filter · `O`: Sort (`Group`, `Status`, `Name`, `Source`, `Priority`)
+- `g`: Switch group · `Shift+G`: Save selection as new group · `Z`: Toggle full catalog
+- `U`: Update focused · `N`: Update selected · `A`: Update all (with MAJOR guard) · `P`: Preview & toggle plan
+- `I` / `Enter`: Tool Details (with inline policy keys `M` sameMajor, `L` level, `N` ignore latest, `+/-` priority)
+- `B`: Resume · `T`: Retry failed · `E`: Repair · `X`: Rollback · `Y`: Diagnose `PATH` & permissions
+- `W`: Workers & Queue (`+/-` live worker scaling `1–16`, `Space` pause/resume, `C` stop)
+- `H`: History drill-down · `D`: Live log · `S`: Settings · `Ctrl+T`: Quick-cycle 5 themes (`Obsidian`, `Light`, `Midnight`, `Forest`, `Warm Dark`) · `?`: Help · `Q`: Quit
+
+---
+
+## 7. Frequently Asked Questions
+
+**Q: What is DeguEnv?**
+A: DeguEnv is a free, open-source (MIT) Universal Development Environment Manager written in Rust that discovers, diagnoses, and updates local runtimes, AI coding CLIs, and global developer tools via a TUI and CLI.
+
+**Q: Which operating systems are supported?**
+A: DeguEnv supports Windows x64 and Linux x64.
+
+**Q: Can I install DeguEnv with npm or npx?**
+A: npm and npx packages are coming soon. Currently you can install via `cargo install --git https://github.com/cmm-cmm/DeguEnv --locked` or build from source with `cargo build --release --locked`.
+
+**Q: How many TUI themes does DeguEnv have?**
+A: Five curated color themes (`Obsidian`, `Light`, `Midnight`, `Forest`, `Warm Dark`) plus Monochrome (`--color never`). Press `Ctrl+T` anytime or change it in Settings (`S`).
+
+**Q: Does DeguEnv support English and Vietnamese?**
+A: Yes. Switch languages anytime in Settings (`S`) or via configuration; the preference is saved automatically.
+
+**Q: How does DeguEnv handle permission-denied updates on Windows (like Composer in ProgramData)?**
+A: When a system-installed tool fails to write due to insufficient permissions, DeguEnv automatically triggers the native Windows UAC prompt so you can explicitly approve Administrator elevation, then verifies the upgraded version. User-profile tools like `%APPDATA%\npm` are intentionally never elevated so manual `npm` commands never break.

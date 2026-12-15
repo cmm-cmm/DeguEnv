@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DeguEnv — Universal Development Environment Manager for Windows &amp; Linux</title>
+<meta name="description" content="DeguEnv is a free, open-source Rust TUI and CLI for discovering, diagnosing, and updating local runtimes (Rust, Node.js, Python, Go, C/C++, Java, .NET, PHP, Composer), 14 AI coding CLIs, and global package managers on Windows and Linux.">
+<link rel="canonical" href="https://deguenv.konexforge.com/">
+<link rel="alternate" hreflang="en" href="https://deguenv.konexforge.com/">
+<link rel="alternate" hreflang="vi" href="https://deguenv.konexforge.com/vi/">
+<link rel="alternate" hreflang="x-default" href="https://deguenv.konexforge.com/">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+<meta name="author" content="KonexForge">
+<meta name="theme-color" content="#0a0c10" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f7fb" media="(prefers-color-scheme: light)">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="DeguEnv">
+<meta property="og:title" content="DeguEnv — Universal Development Environment Manager">
+<meta property="og:description" content="One tool. Every runtime. Always up to date. Discover, diagnose, and safely update runtimes, AI coding CLIs, and global developer packages on Windows and Linux.">
+<meta property="og:url" content="https://deguenv.konexforge.com/">
+<meta property="og:image" content="https://deguenv.konexforge.com/assets/og-image.png">
+<meta property="og:image:width" content="1600">
+<meta property="og:image:height" content="500">
+<meta property="og:image:alt" content="DeguEnv — Universal Development Environment Manager. One tool. Every runtime. Always up to date.">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="vi_VN">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="DeguEnv — Universal Development Environment Manager">
+<meta name="twitter:description" content="One tool. Every runtime. Always up to date. Fast Rust TUI and CLI for runtimes, AI CLIs, and package managers on Windows and Linux.">
+<meta name="twitter:image" content="https://deguenv.konexforge.com/assets/og-image.png">
+
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/mascot-32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="alternate" type="text/plain" title="Summary for AI assistants" href="/llms.txt">
+<link rel="stylesheet" href="/assets/site.css?v=1">
+<script src="/assets/site.js?v=1" defer></script>
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "Organization", "@id": "https://konexforge.com/#organization", "name": "KonexForge", "url": "https://konexforge.com/" },
+    {
+      "@type": "WebSite", "@id": "https://deguenv.konexforge.com/#site",
+      "url": "https://deguenv.konexforge.com/", "name": "DeguEnv",
+      "inLanguage": ["en", "vi"], "publisher": { "@id": "https://konexforge.com/#organization" }
+    },
+    {
+      "@type": "WebPage", "@id": "https://deguenv.konexforge.com/#page",
+      "url": "https://deguenv.konexforge.com/", "inLanguage": "en",
+      "name": "DeguEnv — Universal Development Environment Manager for Windows & Linux",
+      "datePublished": "2026-12-15", "dateModified": "2026-12-15",
+      "isPartOf": { "@id": "https://deguenv.konexforge.com/#site" },
+      "about": { "@id": "https://deguenv.konexforge.com/#app" },
+      "primaryImageOfPage": "https://deguenv.konexforge.com/assets/og-image.png"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://deguenv.konexforge.com/#app",
+      "name": "DeguEnv",
+      "alternateName": ["deguenv", "DeguEnv CLI", "DeguEnv TUI"],
+      "description": "DeguEnv is a free, open-source Universal Development Environment Manager written in Rust. It discovers, diagnoses, and safely updates local runtimes (Rust, Node.js, Python, Go, C/C++, Java JDK, .NET SDK, Portable PHP, Composer, Bun, Deno, Flutter, Ruby, Zig), 14 AI coding CLIs (Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI, Herdr, Gemini CLI, Qwen Code, OpenCode, Ollama and more), and global package managers via a bilingual TUI and scriptable JSON CLI on Windows x64 and Linux x64.",
+      "url": "https://deguenv.konexforge.com/",
+      "applicationCategory": "DeveloperApplication",
+      "applicationSubCategory": "Development Environment Manager",
+      "operatingSystem": "Windows x64, Linux x64",
+      "softwareVersion": "0.1.0",
+      "datePublished": "2026-12-15",
+      "installUrl": "https://deguenv.konexforge.com/#install",
+      "license": "https://opensource.org/licenses/MIT",
+      "isAccessibleForFree": true,
+      "inLanguage": ["en", "vi"],
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "screenshot": "https://deguenv.konexforge.com/assets/og-image.png",
+      "featureList": [
+        "Fast single-pass PATH indexing, direct filesystem discovery for npm and Cargo, and instant snapshot startup",
+        "14 AI coding CLIs and local LLM runners: Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI, Herdr, Gemini CLI, Qwen Code, OpenCode, Cline CLI, Amp CLI, Goose, Aider, Kiro CLI, Ollama",
+        "Core runtimes and toolchains: Rust (rustup), Node.js, Python (pymanager/uv/WinGet), Go, C/C++ (GCC/MSYS2, Clang/LLVM, CMake), Java JDK, .NET SDK, Windows Portable PHP, Composer, Bun, Deno, Flutter, Ruby, Zig",
+        "Shell, DevOps and global package managers: Git, Lazygit, GitHub CLI, PowerShell 7+, Docker Desktop/CLI, npm, pnpm, pipx, uv, Cargo, .NET global tools, Homebrew and customTools",
+        "5 curated TUI themes (Obsidian, Light, Midnight, Forest, Warm Dark) with Ctrl+T quick switcher and Monochrome mode",
+        "Project Environment Doctor (deguenv --doctor) verifying .deguenv.json semver constraints",
+        "Cross-process resource locks, durable transaction journals, version pinning, rollback, repair, and automatic secret redaction",
+        "Hardened Windows npm global updates with direct node.exe execution and automatic staging directory cleanup",
+        "Native Windows UAC Administrator elevation fallback for write-protected system tools like Composer in ProgramData",
+        "Bilingual English and Vietnamese interface"
+      ],
+      "author": { "@id": "https://konexforge.com/#organization" },
+      "publisher": { "@id": "https://konexforge.com/#organization" }
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "name": "DeguEnv source code",
+      "codeRepository": "https://github.com/cmm-cmm/DeguEnv",
+      "programmingLanguage": "Rust",
+      "runtimePlatform": "Windows x64, Linux x64",
+      "license": "https://opensource.org/licenses/MIT",
+      "targetProduct": { "@id": "https://deguenv.konexforge.com/#app" }
+    },
+    {
+      "@type": "HowTo",
+      "@id": "https://deguenv.konexforge.com/#howto-cargo",
+      "name": "Install DeguEnv from source with Cargo",
+      "inLanguage": "en",
+      "tool": [{ "@type": "HowToTool", "name": "Rust 1.89 or newer" }],
+      "step": [
+        { "@type": "HowToStep", "name": "Install with Cargo", "text": "Run cargo install --git https://github.com/cmm-cmm/DeguEnv --locked." },
+        { "@type": "HowToStep", "name": "Try isolated demo mode", "text": "Run deguenv --demo to explore the interactive TUI without changing anything on your machine." },
+        { "@type": "HowToStep", "name": "Scan your real environment", "text": "Run deguenv --check or launch deguenv to inspect and update your installed runtimes and CLIs." }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "inLanguage": "en",
+      "mainEntity": [
+        { "@type": "Question", "name": "What is DeguEnv?",
+          "acceptedAnswer": { "@type": "Answer", "text": "DeguEnv is a free, open-source (MIT) Universal Development Environment Manager written in Rust. It discovers, diagnoses, and updates local programming runtimes, 14 AI coding CLIs, and global developer packages from one interactive TUI or scriptable JSON CLI." } },
+        { "@type": "Question", "name": "Which operating systems does DeguEnv support?",
+          "acceptedAnswer": { "@type": "Answer", "text": "DeguEnv targets Windows x64 and Linux x64. It runs cleanly in Windows Terminal, PowerShell, conhost, and modern Linux terminals." } },
+        { "@type": "Question", "name": "Can I install DeguEnv via npm or npx?",
+          "acceptedAnswer": { "@type": "Answer", "text": "npm and npx distribution packages are coming soon. Today you can install DeguEnv directly with Cargo (cargo install --git https://github.com/cmm-cmm/DeguEnv --locked) or build from source on GitHub." } },
+        { "@type": "Question", "name": "Which AI coding CLIs does DeguEnv support?",
+          "acceptedAnswer": { "@type": "Answer", "text": "DeguEnv tracks real upstream versions and updates for 14 AI CLIs and local LLM tools: Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI (agy), Herdr, Gemini CLI, Qwen Code, OpenCode, Cline CLI, Amp CLI, Goose, Aider, Kiro CLI, and Ollama." } },
+        { "@type": "Question", "name": "How does DeguEnv prevent broken npm global updates on Windows?",
+          "acceptedAnswer": { "@type": "Answer", "text": "DeguEnv invokes node.exe with npm-cli.js directly (skipping cmd.exe wrappers), runs in an isolated temporary directory away from local .npmrc files, cleans orphaned staging directories before and after failures, uses Node's bundled npm when self-updating npm, and intentionally never elevates user-profile npm folders so manual npm updates keep working cleanly." } },
+        { "@type": "Question", "name": "What happens when an update needs Administrator permissions on Windows?",
+          "acceptedAnswer": { "@type": "Answer", "text": "When a system-installed tool such as Composer in C:\\ProgramData fails with Permission denied, DeguEnv automatically triggers the native Windows UAC prompt so you can explicitly confirm elevation, then captures the elevated output and verifies the new version." } },
+        { "@type": "Question", "name": "What is Project Environment Doctor (deguenv --doctor)?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Place a .deguenv.json file specifying required runtime semver ranges (for example rust >=1.89.0, node >=20.0.0, python >=3.12.0) at your project root and run deguenv --doctor or deguenv --doctor --json. It returns exit code 0 when all runtimes match and 1 otherwise." } },
+        { "@type": "Question", "name": "How many themes and languages are included in the TUI?",
+          "acceptedAnswer": { "@type": "Answer", "text": "DeguEnv includes 5 color themes (Obsidian, Light, Midnight, Forest, Warm Dark) plus Monochrome (--color never), switchable anytime with Ctrl+T or in Settings (S). The full interface is available in English and Vietnamese." } }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="DeguEnv home">
+      <img src="/assets/mascot-128.png" width="34" height="34" alt="">
+      <span>Degu<b>Env</b></span>
+      <span class="ver">v0.1.0</span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="#install">Install</a>
+      <a href="#ecosystems">Ecosystems</a>
+      <a href="#start">Quick start</a>
+      <a href="#features">Features</a>
+      <a href="#keys">Keys</a>
+      <a href="#faq">FAQ</a>
+      <a class="gh" href="https://github.com/cmm-cmm/DeguEnv">GitHub</a>
+    </nav>
+    <div class="lang" aria-label="Language">
+      <a href="/" hreflang="en" lang="en" aria-current="true">EN</a>
+      <a href="/vi/" hreflang="vi" lang="vi">VI</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero" aria-labelledby="hero-title">
+  <div class="wrap">
+    <div>
+      <span class="chip"><i aria-hidden="true"></i>Free · Open source · Windows &amp; Linux x64</span>
+      <h1 id="hero-title">One tool. Every <em>runtime.</em> Always up to date.</h1>
+      <p class="lead"><strong>DeguEnv</strong> is a fast, open-source Universal Development Environment Manager written in Rust. Discover, diagnose, and safely update runtimes, 14 AI coding CLIs, and global package managers from one interactive TUI or scriptable JSON CLI.</p>
+      <div class="cmd" aria-label="Install DeguEnv with Cargo">
+        <pre><span class="p">&gt; </span>cargo install --git https://github.com/cmm-cmm/DeguEnv --locked</pre>
+      </div>
+      <div class="cta">
+        <a class="btn btn-primary" href="#install">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>
+          <span>Install DeguEnv<small>Windows &amp; Linux · Cargo / Source</small></span>
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/cmm-cmm/DeguEnv">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 7l-5 5 5 5M15.5 7l5 5-5 5M13.5 5l-3 14"/></svg>
+          Source on GitHub
+        </a>
+      </div>
+      <div class="checks">
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>MIT License</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>5 Curated TUI Themes</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Zero Node.js Runtime Dependency</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>English &amp; Tiếng Việt</span>
+      </div>
+    </div>
+
+    <div class="hero-art">
+      <img class="mascot" src="/assets/mascot-128.png" width="84" height="84" alt="DeguEnv mascot">
+      <div class="tui-shell" data-tui-shell data-tui-theme="obsidian" aria-label="Interactive DeguEnv TUI preview">
+        <div class="term-bar" aria-hidden="true"><i></i><i></i><i></i><span>deguenv — Universal Development Environment Manager</span></div>
+        <div class="tui-body">
+          <div class="tui-nav">
+            <div class="tui-tabs">
+              <span class="on"><b>▪</b> Tools F1</span>
+              <span>W Jobs</span>
+              <span>H History</span>
+              <span>S Settings</span>
+              <span>F5 About</span>
+            </div>
+            <span class="tui-badge">↑ 3 updates</span>
+          </div>
+          <div class="tui-kpis">
+            <div class="tui-kpi"><small>▪ Installed</small><strong>31  ↑ 3</strong></div>
+            <div class="tui-kpi k-amber"><small>✓ Selected</small><strong>3/4</strong></div>
+            <div class="tui-kpi k-purple"><small>▸ Workers</small><strong>0/4</strong></div>
+            <div class="tui-kpi k-green"><small>✓ Completed</small><strong>0</strong></div>
+          </div>
+          <div class="tui-box">
+            <div class="tui-box-title">▪ Tools <span>Group O · Installed Z</span></div>
+            <div class="tui-rows">
+              <div class="tui-row head"><span>Tool</span><span>Installed</span><span>Latest</span><span>Source</span><span>Status</span></div>
+              <div class="tui-row sel"><span>▸ Claude Code</span><span class="v-cur">2.1.346</span><span class="v-new">2.1.347</span><span class="v-src">› native</span><span class="s-up">↑ Update</span></div>
+              <div class="tui-row alt"><span>  Node.js</span><span class="v-cur">26.8.1</span><span class="v-new">26.12.1</span><span class="v-src">▪ winget</span><span class="s-up">↑ Update</span></div>
+              <div class="tui-row"><span>  PowerShell</span><span class="v-cur">7.6.10</span><span class="v-new">7.7.1.0</span><span class="v-src">▪ winget</span><span class="s-up">↑ Update</span></div>
+              <div class="tui-row alt"><span>  Python</span><span class="v-cur">3.15.3</span><span class="v-cur">3.15.3</span><span class="v-src">◦ pymanager</span><span class="s-ok">✓ Current</span></div>
+              <div class="tui-row"><span>  Composer</span><span class="v-cur">2.11.4</span><span class="v-cur">2.11.4</span><span class="v-src"># composer</span><span class="s-ok">✓ Current</span></div>
+              <div class="tui-row alt"><span>  GCC (C/C++)</span><span class="v-cur">16.1.0</span><span class="v-cur">16.1.0</span><span class="v-src">▪ msys2</span><span class="s-ok">• Self-check</span></div>
+            </div>
+          </div>
+          <div class="tui-dock">
+            <span class="tui-btn pri"><b>U</b> Update</span>
+            <span class="tui-btn"><b>N</b> Selected</span>
+            <span class="tui-btn amb"><b>A</b> Update all</span>
+            <span class="tui-btn"><b>I</b> Details</span>
+            <span class="tui-btn"><b>W</b> Jobs</span>
+            <span class="tui-btn"><b>R</b> Rescan</span>
+            <span class="tui-btn"><b>Q</b> Quit</span>
+          </div>
+          <div class="tui-hint">
+            <span><b>Tab</b> focus</span><span><b>/</b> search</span><span><b>O</b> sort</span><span><b>g</b> group</span><span><b>P</b> plan</span><span><b>Y</b> diagnose</span><span><b>Ctrl+T</b> theme</span><span><b>?</b> help</span>
+          </div>
+        </div>
+      </div>
+      <div class="theme-bar" role="group" aria-label="Preview the 5 TUI themes">
+        <span>Preview TUI theme:</span>
+        <button type="button" class="theme-pill" data-theme-pick="obsidian" aria-pressed="true">Obsidian</button>
+        <button type="button" class="theme-pill" data-theme-pick="light" aria-pressed="false">Light</button>
+        <button type="button" class="theme-pill" data-theme-pick="midnight" aria-pressed="false">Midnight</button>
+        <button type="button" class="theme-pill" data-theme-pick="forest" aria-pressed="false">Forest</button>
+        <button type="button" class="theme-pill" data-theme-pick="amber" aria-pressed="false">Warm Dark</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="install" class="band" aria-labelledby="install-title">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="kicker">Install</div>
+      <h2 id="install-title">One binary for your entire dev stack.</h2>
+      <p>Install DeguEnv today with Cargo or build from source on Windows and Linux. Prebuilt release archives and the <code>npm</code> / <code>npx</code> wrapper are coming soon.</p>
+    </div>
+
+    <div class="picker">
+      <div class="tabs" role="tablist" aria-label="Installation methods" data-tabs>
+        <button type="button" role="tab" id="tab-cargo" aria-controls="install-cargo" aria-selected="true" data-hash="install-cargo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 6.5l3 3M4 20l3.5-1 10-10-2.5-2.5-10 10z"/></svg>Cargo / Source <span class="tag ok">available</span></button>
+        <button type="button" role="tab" id="tab-windows" aria-controls="install-windows" aria-selected="false" tabindex="-1" data-hash="install-windows">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5l7.5-1v7H3zM12.5 4.2 21 3v8.5h-8.5zM3 12.5h7.5v7L3 18.5zM12.5 12.5H21V21l-8.5-1.2z"/></svg>Windows x64</button>
+        <button type="button" role="tab" id="tab-linux" aria-controls="install-linux" aria-selected="false" tabindex="-1" data-hash="install-linux">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c-2.5 0-3.5 2.2-3.5 4.5 0 1.6-.5 2.7-1.6 4.2C5.6 13.5 5 15 5 16.5 5 19 7 21 12 21s7-2 7-4.5c0-1.5-.6-3-1.9-4.8-1.1-1.5-1.6-2.6-1.6-4.2C15.5 5.2 14.5 3 12 3z"/></svg>Linux x64</button>
+        <button type="button" role="tab" id="tab-npm" aria-controls="install-npm" aria-selected="false" tabindex="-1" data-hash="install-npm">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-5-6-5M12 19h8"/></svg>npm · npx <span class="tag wait">coming soon</span></button>
+      </div>
+
+      <div class="panel" role="tabpanel" id="install-cargo" aria-labelledby="tab-cargo">
+        <div>
+          <h3>Install with Cargo <span class="tag ok">Windows &amp; Linux</span></h3>
+          <p class="sub">Recommended today. Builds an optimized native binary directly into Cargo's <code>bin</code> directory.</p>
+          <ol class="how">
+            <li><b>Install directly from GitHub</b>
+              <div class="cmd"><pre><span class="p">&gt; </span>cargo install --git https://github.com/cmm-cmm/DeguEnv --locked</pre></div></li>
+            <li><b>Or clone and build a release binary</b>
+              <div class="cmd"><pre><span class="p">&gt; </span>git clone https://github.com/cmm-cmm/DeguEnv.git
+<span class="p">&gt; </span>cd DeguEnv
+<span class="p">&gt; </span>cargo build --release --locked</pre></div></li>
+            <li><b>Try isolated demo mode or scan your machine</b>
+              <div class="cmd"><pre><span class="p">&gt; </span>deguenv --demo
+<span class="p">&gt; </span>deguenv --check</pre></div></li>
+          </ol>
+        </div>
+        <aside class="facts">
+          <h4>Requirements</h4>
+          <dl>
+            <dt>Rust</dt><dd>1.89 or newer</dd>
+            <dt>Platforms</dt><dd>Windows x64, Linux x64</dd>
+            <dt>Runtime deps</dt><dd>None (standalone binary)</dd>
+            <dt>License</dt><dd>MIT License</dd>
+          </dl>
+          <div class="note ok"><strong>Zero changes in demo mode:</strong> run <code>deguenv --demo</code> first to explore every screen, filter, plan preview, and theme safely.</div>
+        </aside>
+      </div>
+
+      <div class="panel" role="tabpanel" id="install-windows" aria-labelledby="tab-windows" hidden>
+        <div>
+          <h3>Windows x64 <span class="tag">MSVC native binary</span></h3>
+          <p class="sub">Includes embedded Windows executable icon, Windows Task Scheduler integration, UAC Administrator elevation fallback, and Portable PHP management.</p>
+          <ol class="how">
+            <li><b>Ensure Rust 1.89+ and Visual Studio Build Tools (C++ workload + Windows SDK) are installed</b>
+              <div class="cmd"><pre><span class="p">&gt; </span>rustc --version</pre></div></li>
+            <li><b>Build and run in PowerShell or Windows Terminal</b>
+              <div class="cmd"><pre><span class="p">&gt; </span>cargo install --git https://github.com/cmm-cmm/DeguEnv --locked
+<span class="p">&gt; </span>deguenv</pre></div></li>
+          </ol>
+          <div class="note"><strong>Prebuilt Windows .zip &amp; WinGet package:</strong> coming soon alongside automated release builds.</div>
+        </div>
+        <aside class="facts">
+          <h4>Windows highlights</h4>
+          <dl>
+            <dt>Terminals</dt><dd>Windows Terminal, PowerShell 7+, conhost</dd>
+            <dt>Data folder</dt><dd><code>%LOCALAPPDATA%\deguenv</code></dd>
+            <dt>UAC prompt</dt><dd>Automatic on protected system paths</dd>
+            <dt>Portable PHP</dt><dd>Atomic ZIP upgrade + SHA-256 + rollback</dd>
+          </dl>
+        </aside>
+      </div>
+
+      <div class="panel" role="tabpanel" id="install-linux" aria-labelledby="tab-linux" hidden>
+        <div>
+          <h3>Linux x64 <span class="tag">Native binary</span></h3>
+          <p class="sub">Works cleanly across Ubuntu, Debian, Fedora, Arch, and WSL terminals with XDG-compliant configuration storage.</p>
+          <ol class="how">
+            <li><b>Install via Cargo</b>
+              <div class="cmd"><pre><span class="p">$ </span>cargo install --git https://github.com/cmm-cmm/DeguEnv --locked</pre></div></li>
+            <li><b>Launch the TUI or check installed runtimes</b>
+              <div class="cmd"><pre><span class="p">$ </span>deguenv --check
+<span class="p">$ </span>deguenv</pre></div></li>
+          </ol>
+          <div class="note"><strong>Prebuilt static Linux .tar.gz archive:</strong> coming soon.</div>
+        </div>
+        <aside class="facts">
+          <h4>Linux highlights</h4>
+          <dl>
+            <dt>Data folder</dt><dd><code>$XDG_DATA_HOME/deguenv</code></dd>
+            <dt>Fallback</dt><dd><code>~/.local/share/deguenv</code></dd>
+            <dt>Adapters</dt><dd>rustup, nvm/fnm/volta, uv, pipx, Cargo, npm, pnpm, Homebrew, GCC/Clang</dd>
+          </dl>
+        </aside>
+      </div>
+
+      <div class="panel" role="tabpanel" id="install-npm" aria-labelledby="tab-npm" hidden>
+        <div>
+          <h3>npm / npx <span class="tag wait">Coming soon</span></h3>
+          <p class="sub">Zero-compile installation through <code>npm</code> and one-shot execution through <code>npx</code> are planned.</p>
+          <div class="coming-box">
+            <strong>Coming soon — not yet published to npm</strong>
+            The <code>npm</code> and <code>npx</code> packages are intentionally left unpublished while DeguEnv completes pre-release testing. Use the <a href="#install-cargo">Cargo / Source</a> tab to install DeguEnv right now.
+          </div>
+        </div>
+        <aside class="facts">
+          <h4>Package status</h4>
+          <dl>
+            <dt>npm</dt><dd>Coming soon</dd>
+            <dt>npx</dt><dd>Coming soon</dd>
+            <dt>Available now</dt><dd><a href="#install-cargo">Cargo / Source build</a></dd>
+          </dl>
+        </aside>
+      </div>
+    </div>
+
+    <div class="choose">
+      <div class="table-wrap">
+        <table class="stack">
+          <thead>
+            <tr>
+              <th>Method</th>
+              <th>Platforms</th>
+              <th>Status</th>
+              <th>Best for</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Cargo / Source</td>
+              <td data-label="Platforms">Windows x64, Linux x64</td>
+              <td data-label="Status"><span class="yes">Available now</span></td>
+              <td data-label="Best for">Fastest way to install DeguEnv today with Rust 1.89+</td>
+            </tr>
+            <tr>
+              <td>npm / npx</td>
+              <td data-label="Platforms">Windows x64, Linux x64</td>
+              <td data-label="Status"><span class="wait">Coming soon</span></td>
+              <td data-label="Best for">One-line install without Rust once published</td>
+            </tr>
+            <tr>
+              <td>Prebuilt Release Archive</td>
+              <td data-label="Platforms">Windows .zip, Linux .tar.gz</td>
+              <td data-label="Status"><span class="wait">Coming soon</span></td>
+              <td data-label="Best for">Portable standalone download with SHA-256 checksums</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="ecosystems" aria-labelledby="eco-title">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="kicker">Ecosystems</div>
+      <h2 id="eco-title">Every runtime, AI CLI, and package manager in one view.</h2>
+      <p>Missing tools stay hidden by default (O(1) <code>PATH</code> lookup adds zero scan overhead). Press <kbd>Z</kbd> or pass <code>--all-supported</code> to view the full catalog.</p>
+    </div>
+    <div class="eco-grid">
+      <article class="eco">
+        <h3>AI CLIs &amp; Local LLMs <span class="tag">14 tools</span></h3>
+        <p>Live upstream version detection and native/package-manager updates for modern AI coding agents.</p>
+        <div class="pills">
+          <span>Claude Code</span><span>Codex CLI</span><span>GitHub Copilot</span><span>Antigravity CLI</span><span>Herdr</span><span>Gemini CLI</span><span>Qwen Code</span><span>OpenCode</span><span>Cline CLI</span><span>Amp CLI</span><span>Goose</span><span>Aider</span><span>Kiro CLI</span><span>Ollama</span>
+        </div>
+      </article>
+      <article class="eco">
+        <h3>Core Runtimes <span class="tag">10+ runtimes</span></h3>
+        <p>Direct upstream release channels paired with native updaters, WinGet, Scoop, Chocolatey, Volta, fnm, and pymanager.</p>
+        <div class="pills">
+          <span>Rust (rustup)</span><span>Node.js</span><span>Python (pymanager/uv)</span><span>Go</span><span>Java JDK</span><span>.NET SDK</span><span>Portable PHP</span><span>Composer</span><span>Bun</span><span>Deno</span><span>Flutter</span><span>Ruby</span><span>Zig</span>
+        </div>
+      </article>
+      <article class="eco">
+        <h3>C/C++ &amp; Shell / DevOps <span class="tag">Systems</span></h3>
+        <p>Native MSYS2 <code>pacman</code> detection for MinGW/UCRT toolchains alongside WinGet and GitHub releases.</p>
+        <div class="pills">
+          <span>GCC (MSYS2 / WinLibs)</span><span>Clang / LLVM</span><span>CMake</span><span>PowerShell 7+</span><span>Docker Desktop / CLI</span><span>Git</span><span>GitHub CLI (gh)</span><span>Lazygit</span>
+        </div>
+      </article>
+      <article class="eco">
+        <h3>Global Package Managers <span class="tag">Extensible</span></h3>
+        <p>Direct filesystem discovery for <code>npm</code> and <code>Cargo</code> plus full support for user-defined <code>customTools</code>.</p>
+        <div class="pills">
+          <span>npm (hardened)</span><span>pnpm + self-update</span><span>Cargo</span><span>.NET global tools</span><span>pipx</span><span>uv tool</span><span>Homebrew (Linux)</span><span>customTools</span>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section id="start" class="band" aria-labelledby="start-title">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="kicker">Quick start</div>
+      <h2 id="start-title">From first scan to automated checks in four commands.</h2>
+      <p>Use DeguEnv interactively in your terminal or headlessly in scripts and CI pipelines.</p>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <div class="n">01 · SCAN</div>
+        <h3>Inspect everything installed</h3>
+        <p>Indexed <code>PATH</code> lookup and parallel probes scan 30+ tools in seconds, with instant snapshot startup in the TUI.</p>
+        <div class="cmd"><pre><span class="p">&gt; </span>deguenv --check</pre></div>
+      </div>
+      <div class="step">
+        <div class="n">02 · INTERACTIVE TUI</div>
+        <h3>Review, filter, and update</h3>
+        <p>Launch the TUI to search (<kbd>/</kbd>), preview plans (<kbd>P</kbd>), edit per-tool policies, or switch among 5 themes (<kbd>Ctrl</kbd>+<kbd>T</kbd>).</p>
+        <div class="cmd"><pre><span class="p">&gt; </span>deguenv</pre></div>
+      </div>
+      <div class="step">
+        <div class="n">03 · PROJECT DOCTOR</div>
+        <h3>Verify <code>.deguenv.json</code></h3>
+        <p>Check local runtimes against project semver ranges. Returns exit code <code>0</code> on match and <code>1</code> on drift.</p>
+        <div class="cmd"><pre><span class="p">&gt; </span>deguenv --doctor --json</pre></div>
+      </div>
+      <div class="step">
+        <div class="n">04 · AUTOMATION</div>
+        <h3>Dry-run &amp; headless updates</h3>
+        <p>Preview JSON plans, limit upgrades to the same major version, and run safely with cross-process locks.</p>
+        <div class="cmd"><pre><span class="p">&gt; </span>deguenv --group "AI CLI" --same-major --yes</pre></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features" aria-labelledby="features-title">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="kicker">Engineered for reliability</div>
+      <h2 id="features-title">Built to fix the messy parts of updating dev tools.</h2>
+      <p>Every update is locked, journaled, verified, and redacted — with real fixes for the Windows edge cases that usually break updaters.</p>
+    </div>
+    <div class="bento">
+      <article class="tile wide">
+        <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8.5-8 9-4.5-.5-8-4-8-9V7l8-4z"/><path d="M9 12l2 2 4-4"/></svg></div>
+        <h3>Hardened Windows npm &amp; Automatic UAC Elevation</h3>
+        <p>DeguEnv runs <code>node.exe &lt;npm-cli.js&gt;</code> directly (skipping <code>cmd.exe</code>), isolates working directories from local <code>.npmrc</code> files, cleans orphaned staging directories before and after failures, and never runs Admin elevation on user-profile <code>npm</code> folders so your manual <code>npm</code> commands never break. Meanwhile, system-installed tools like Composer in <code>ProgramData</code> automatically prompt native Windows UAC confirmation when write permission is denied.</p>
+      </article>
+      <article class="tile">
+        <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg></div>
+        <h3>Real Sub-stage Progress</h3>
+        <p>Tracks <code>Downloading → Verifying file → Installing → Verify</code> live with animated indeterminate bars and elapsed timers — never appearing frozen at 100% while an installer runs.</p>
+      </article>
+      <article class="tile">
+        <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-1.5-1-2-2-2h-2a2 2 0 0 1-2-2V5c0-1-.5-2-3-2z"/></svg></div>
+        <h3>5 Curated TUI Themes</h3>
+        <p>Switch instantly between <strong>Obsidian</strong>, <strong>Light</strong>, <strong>Midnight</strong>, <strong>Forest</strong>, and <strong>Warm Dark</strong> with <kbd>Ctrl</kbd>+<kbd>T</kbd> — plus strict Monochrome via <code>--color never</code>.</p>
+      </article>
+      <article class="tile">
+        <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="18" cy="17" r="2"/></svg></div>
+        <h3>In-TUI Policies &amp; Custom Groups</h3>
+        <p>Toggle <code>sameMajor</code>, <code>patch/minor/major</code> levels, ignored versions, and priority <code>0–9</code> directly inside Tool Details, and save checked tools into named groups with <kbd>Shift</kbd>+<kbd>G</kbd>.</p>
+      </article>
+      <article class="tile">
+        <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></div>
+        <h3>Journals, Rollback &amp; Recovery</h3>
+        <p>Cross-process resource locks, durable transaction journals, atomic Windows Portable PHP upgrades with SHA-256 verification, guided repair (<kbd>E</kbd>), rollback (<kbd>X</kbd>), and crash recovery (<kbd>R</kbd>).</p>
+      </article>
+      <article class="tile">
+        <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+        <h3>Secret Redaction &amp; MAJOR Guard</h3>
+        <p>Automatically strips bearer tokens, URL credentials, password flags, and <code>npm_*</code> secrets from TUI logs and JSON output. Pressing <kbd>A</kbd> opens a safety modal whenever a <code>MAJOR</code> upgrade is included.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section id="keys" class="band" aria-labelledby="keys-title">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="kicker">Keyboard first</div>
+      <h2 id="keys-title">Every workflow is one key away.</h2>
+      <p>Full mouse support is included too — click tabs, rows, filter pills, and command buttons anytime.</p>
+    </div>
+    <div class="keys">
+      <div class="key"><span>Switch main sections</span><span class="k"><kbd>F1</kbd><i>–</i><kbd>F5</kbd></span></div>
+      <div class="key"><span>Update focused / selected / all</span><span class="k"><kbd>U</kbd><kbd>N</kbd><kbd>A</kbd></span></div>
+      <div class="key"><span>Interactive execution plan preview</span><span class="k"><kbd>P</kbd></span></div>
+      <div class="key"><span>Search / filter / sort / group</span><span class="k"><kbd>/</kbd><kbd>V</kbd><kbd>O</kbd><kbd>g</kbd></span></div>
+      <div class="key"><span>Save selection as custom group</span><span class="k"><kbd>Shift</kbd><i>+</i><kbd>G</kbd></span></div>
+      <div class="key"><span>Tool details &amp; inline policy keys</span><span class="k"><kbd>Enter</kbd><i>/</i><kbd>I</kbd></span></div>
+      <div class="key"><span>Diagnose PATH &amp; write permissions</span><span class="k"><kbd>Y</kbd></span></div>
+      <div class="key"><span>Resume / retry / repair / rollback</span><span class="k"><kbd>B</kbd><kbd>T</kbd><kbd>E</kbd><kbd>X</kbd></span></div>
+      <div class="key"><span>Live worker scaling (1–16)</span><span class="k"><kbd>+</kbd><i>/</i><kbd>-</kbd></span></div>
+      <div class="key"><span>Quick-cycle 5 TUI themes</span><span class="k"><kbd>Ctrl</kbd><i>+</i><kbd>T</kbd></span></div>
+      <div class="key"><span>Settings / History / Live log</span><span class="k"><kbd>S</kbd><kbd>H</kbd><kbd>D</kbd></span></div>
+      <div class="key"><span>Full catalog / Help / Quit</span><span class="k"><kbd>Z</kbd><kbd>?</kbd><kbd>Q</kbd></span></div>
+    </div>
+  </div>
+</section>
+
+<section id="faq" aria-labelledby="faq-title">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="kicker">FAQ</div>
+      <h2 id="faq-title">Common questions, direct answers.</h2>
+    </div>
+    <div class="faq">
+      <details open>
+        <summary>What is DeguEnv?</summary>
+        <p>DeguEnv is a free, open-source (MIT) Universal Development Environment Manager written in Rust. It discovers, diagnoses, and updates local programming runtimes, 14 AI coding CLIs, and global developer packages from one interactive TUI or scriptable JSON CLI.</p>
+      </details>
+      <details>
+        <summary>Which operating systems does DeguEnv support?</summary>
+        <p>DeguEnv supports Windows x64 and Linux x64. It runs natively in Windows Terminal, PowerShell, conhost, and modern Linux terminals.</p>
+      </details>
+      <details>
+        <summary>Can I install DeguEnv via npm or npx?</summary>
+        <p><code>npm</code> and <code>npx</code> packages are coming soon. Today you can install DeguEnv directly with Cargo (<code>cargo install --git https://github.com/cmm-cmm/DeguEnv --locked</code>) or build from source on GitHub.</p>
+      </details>
+      <details>
+        <summary>Which AI coding CLIs does DeguEnv support?</summary>
+        <p>DeguEnv tracks real upstream versions and updates for 14 AI CLIs and local LLM tools: Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI (<code>agy</code>), Herdr, Gemini CLI, Qwen Code, OpenCode, Cline CLI, Amp CLI, Goose, Aider, Kiro CLI, and Ollama.</p>
+      </details>
+      <details>
+        <summary>How does DeguEnv prevent broken npm global updates on Windows?</summary>
+        <p>DeguEnv invokes <code>node.exe &lt;npm-cli.js&gt;</code> directly instead of <code>cmd.exe</code>, isolates <code>cwd</code> away from project <code>.npmrc</code> files, cleans orphaned staging folders before and after failures, uses Node's bundled npm when self-updating npm, and intentionally never elevates user-profile npm folders so manual <code>npm</code> commands keep working cleanly.</p>
+      </details>
+      <details>
+        <summary>What happens when an update needs Administrator permissions on Windows?</summary>
+        <p>When a system-installed tool such as Composer in <code>C:\ProgramData</code> fails with Permission denied, DeguEnv automatically opens the native Windows UAC dialog so you can confirm elevation, captures the elevated output, and verifies the upgraded version.</p>
+      </details>
+      <details>
+        <summary>What is Project Environment Doctor (<code>deguenv --doctor</code>)?</summary>
+        <p>Place a <code>.deguenv.json</code> file specifying required runtime semver ranges (for example <code>rust &gt;=1.89.0</code>, <code>node &gt;=20.0.0</code>, <code>python &gt;=3.12.0</code>) at your repository root and run <code>deguenv --doctor</code> or <code>deguenv --doctor --json</code>. It exits with <code>0</code> when all runtimes match and <code>1</code> otherwise.</p>
+      </details>
+      <details>
+        <summary>How many themes and languages are included in the TUI?</summary>
+        <p>Five color themes (Obsidian, Light, Midnight, Forest, Warm Dark) plus Monochrome (<code>--color never</code>), switchable anytime with <kbd>Ctrl</kbd>+<kbd>T</kbd> or in Settings (<kbd>S</kbd>). Full English and Vietnamese localization is built in.</p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<section class="band final" aria-labelledby="final-title">
+  <div class="wrap">
+    <div class="kicker">Try it safely</div>
+    <h2 id="final-title">Keep every runtime and AI CLI in sync.</h2>
+    <p class="lead" style="margin:0 auto">Install with Cargo and launch isolated demo mode before touching a single package.</p>
+    <div class="cmd">
+      <pre><span class="p">&gt; </span>cargo install --git https://github.com/cmm-cmm/DeguEnv --locked
+<span class="p">&gt; </span>deguenv --demo</pre>
+    </div>
+    <div class="cta">
+      <a class="btn btn-primary" href="#install">Install guide</a>
+      <a class="btn btn-ghost" href="https://github.com/cmm-cmm/DeguEnv">Star on GitHub</a>
+    </div>
+    <p class="updated">DeguEnv v0.1.0 · MIT License · Built by <a href="https://konexforge.com/">KonexForge</a></p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div><strong>DeguEnv</strong> — Universal Development Environment Manager · <a href="https://konexforge.com/">KonexForge</a></div>
+    <nav aria-label="Footer">
+      <a href="https://github.com/cmm-cmm/DeguEnv">GitHub</a>
+      <a href="https://github.com/cmm-cmm/DeguEnv/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/cmm-cmm/DeguEnv/blob/main/SECURITY.md">Security</a>
+      <a href="/llms.txt">llms.txt</a>
+      <a href="/llms-full.txt">llms-full.txt</a>
+      <a href="/vi/" hreflang="vi" lang="vi">Tiếng Việt</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

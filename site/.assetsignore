@@ -1,0 +1,2 @@
+# Files in site/ that must never be uploaded as public assets.
+.cloudflare

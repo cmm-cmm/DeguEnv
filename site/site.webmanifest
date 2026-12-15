@@ -1,0 +1,13 @@
+{
+  "name": "DeguEnv",
+  "short_name": "DeguEnv",
+  "description": "Universal Development Environment Manager — One tool. Every runtime. Always up to date.",
+  "start_url": "/",
+  "icons": [
+    { "src": "/assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ],
+  "theme_color": "#0A0C10",
+  "background_color": "#0A0C10",
+  "display": "browser"
+}

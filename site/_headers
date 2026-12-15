@@ -1,0 +1,24 @@
+# Same security policy as the other konexforge.com static sites.
+# Cloudflare copies the CSP nonce below onto injected Cloudflare scripts.
+# The site's own script is /assets/site.js ('self'); JSON-LD blocks are data, not executed JS.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-Dg8nV4kP2wQx7mLr9sTz' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'
+
+/*.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/
+  Cache-Control: public, max-age=0, must-revalidate
+
+/vi/
+  Cache-Control: public, max-age=0, must-revalidate
+
+/llms*.txt
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=3600
+
+/assets/*
+  Cache-Control: public, max-age=86400
