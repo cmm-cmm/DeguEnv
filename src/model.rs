@@ -263,6 +263,7 @@ impl Default for Config {
                 "DevOps & Shell",
                 &["pwsh", "docker", "git", "gh", "lazygit"][..],
             ),
+            ("C/C++", &["gcc", "clang", "cmake"][..]),
             (
                 "Runtimes",
                 &[
@@ -270,6 +271,8 @@ impl Default for Config {
                     "node",
                     "python",
                     "go",
+                    "gcc",
+                    "clang",
                     "php",
                     "composer",
                     "java",

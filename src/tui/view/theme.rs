@@ -161,7 +161,7 @@ pub(super) fn panel(title: impl Into<String>, accent: Color) -> Block<'static> {
 pub(super) fn source_icon(manager: &str) -> &'static str {
     match manager {
         "native" => "›",
-        "winget" | "scoop" | "choco" => "▪",
+        "winget" | "scoop" | "choco" | "msys2" => "▪",
         "npm" | "pnpm" | "volta" | "fnm" | "nvm" => "▫",
         "uv" | "pipx" | "pyenv" | "pymanager" => "◦",
         "cargo" | "rustup" => "*",

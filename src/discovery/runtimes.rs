@@ -30,6 +30,9 @@ pub(super) const RUNTIME_IDS: &[&str] = &[
     "flutter",
     "ruby",
     "zig",
+    "gcc",
+    "clang",
+    "cmake",
 ];
 
 impl Scanner<'_> {
@@ -57,6 +60,9 @@ impl Scanner<'_> {
             "flutter" => self.runtime_flutter(),
             "ruby" => self.runtime_ruby(winget, agent),
             "zig" => self.runtime_zig(winget, agent),
+            "gcc" => self.runtime_gcc(winget),
+            "clang" => self.runtime_clang(winget, agent),
+            "cmake" => self.runtime_cmake(winget, agent),
             _ => return None,
         };
         if tool.status == Status::Missing && !self.all_supported {
@@ -1009,6 +1015,253 @@ impl Scanner<'_> {
         }
         tool
     }
+
+    fn runtime_gcc(&self, winget: Option<&Inventory>) -> Tool {
+        let mut tool = Tool::new("gcc", "GCC (C/C++)", "RUNTIME", UNKNOWN);
+        let Some(path) = find("gcc") else {
+            return missing(tool);
+        };
+        tool.path = Some(path.clone());
+        let probe = Probe::Command(cmd(&["gcc", "--version"]));
+        tool.verify = Some(probe.clone());
+        match observe(&probe, self.config.scan_timeout_seconds, self.cancel) {
+            Ok(current) => tool.current = current,
+            Err(error) => return self.failed(tool, error),
+        }
+        let norm = path.to_string_lossy().replace('/', "\\").to_lowercase();
+        if let Some((pacman, pkg)) = msys2_package(&path, "gcc") {
+            let pacman_str = pacman.to_string_lossy().into_owned();
+            ready(
+                &mut tool,
+                "msys2",
+                cmd(&[&pacman_str, "-Sy", "--noconfirm", "--needed", &pkg]),
+            );
+            tool.resource = "msys2".into();
+            tool.detail = format!("GCC (C/C++) · MSYS2 pacman ({pkg}).");
+            if let Ok(out) = self.run(&cmd(&[&pacman_str, "-Si", &pkg]))
+                && let Ok(text) = out.checked()
+                && let Some(repo_ver) = parse_pacman_version(text)
+            {
+                tool.latest = repo_ver;
+                if compare(&tool.current, &tool.latest) == Some(Ordering::Less) {
+                    tool.status = Status::Outdated;
+                }
+            }
+        } else if norm.contains("\\scoop\\") && find("scoop").is_some() {
+            ready(&mut tool, "scoop", cmd(&["scoop", "update", "gcc"]));
+            tool.detail = "GCC (C/C++) cài qua Scoop.".into();
+        } else if norm.contains("\\chocolatey\\") && find("choco").is_some() {
+            ready(
+                &mut tool,
+                "choco",
+                cmd(&["choco", "upgrade", "mingw", "-y", "--no-progress"]),
+            );
+            tool.detail = "MinGW GCC cài qua Chocolatey.".into();
+        } else if let Some((_, latest)) =
+            winget.and_then(|w| w.winget.get("BrechtSanders.WinLibs.POSIX.UCRT"))
+        {
+            let command = winget_upgrade_cmd("BrechtSanders.WinLibs.POSIX.UCRT");
+            ready(&mut tool, "winget", command);
+            tool.resource = "winget".into();
+            tool.latest = latest.clone();
+            tool.status = status(&tool.current, &tool.latest);
+            tool.detail = "WinLibs GCC · WinGet.".into();
+        } else {
+            tool.manager = "system".into();
+            tool.status = Status::Managed;
+            tool.detail = "GCC (C/C++) cài đặt hệ thống.".into();
+        }
+        let versions = if tool.latest != UNKNOWN {
+            vec![tool.latest.clone()]
+        } else {
+            Vec::new()
+        };
+        tool.apply_policy(&self.config.policy(&tool.id), versions);
+        tool
+    }
+
+    fn runtime_clang(&self, winget: Option<&Inventory>, agent: &ureq::Agent) -> Tool {
+        let mut tool = Tool::new("clang", "Clang / LLVM", "RUNTIME", UNKNOWN);
+        let Some(path) = find("clang") else {
+            return missing(tool);
+        };
+        tool.path = Some(path.clone());
+        let probe = Probe::Command(cmd(&["clang", "--version"]));
+        tool.verify = Some(probe.clone());
+        match observe(&probe, self.config.scan_timeout_seconds, self.cancel) {
+            Ok(current) => tool.current = current,
+            Err(error) => return self.failed(tool, error),
+        }
+        let norm = path.to_string_lossy().replace('/', "\\").to_lowercase();
+        if let Some((pacman, pkg)) = msys2_package(&path, "clang") {
+            let pacman_str = pacman.to_string_lossy().into_owned();
+            ready(
+                &mut tool,
+                "msys2",
+                cmd(&[&pacman_str, "-Sy", "--noconfirm", "--needed", &pkg]),
+            );
+            tool.resource = "msys2".into();
+            tool.detail = format!("Clang / LLVM · MSYS2 pacman ({pkg}).");
+        } else if norm.contains("\\scoop\\") && find("scoop").is_some() {
+            ready(&mut tool, "scoop", cmd(&["scoop", "update", "llvm"]));
+            tool.detail = "LLVM / Clang cài qua Scoop.".into();
+        } else if norm.contains("\\chocolatey\\") && find("choco").is_some() {
+            ready(
+                &mut tool,
+                "choco",
+                cmd(&["choco", "upgrade", "llvm", "-y", "--no-progress"]),
+            );
+            tool.detail = "LLVM / Clang cài qua Chocolatey.".into();
+        } else if let Some((_, latest)) = winget.and_then(|w| w.winget.get("LLVM.LLVM")) {
+            let command = winget_upgrade_cmd("LLVM.LLVM");
+            tool.pin = Some([command.as_slice(), &cmd(&["--version", "{version}"])].concat());
+            ready(&mut tool, "winget", command);
+            tool.resource = "winget".into();
+            tool.latest = latest.clone();
+            tool.status = status(&tool.current, &tool.latest);
+            tool.detail = "LLVM / Clang · WinGet (LLVM.LLVM).".into();
+            tool.apply_policy(&self.config.policy(&tool.id), vec![latest.clone()]);
+            return tool;
+        } else {
+            tool.manager = "system".into();
+            tool.status = Status::Managed;
+            tool.detail = "Clang / LLVM cài đặt hệ thống.".into();
+        }
+        let url = "https://api.github.com/repos/llvm/llvm-project/releases/latest";
+        if let Ok((meta, stale)) = self.metadata(url, || {
+            let value = get_json(agent, url)?;
+            let tag = value["tag_name"]
+                .as_str()
+                .and_then(version)
+                .context("GitHub release LLVM thiếu tag_name")?;
+            Ok((Some(tag.clone()), vec![tag]))
+        }) {
+            tool.metadata_stale = stale;
+            if let Some(latest) = meta.latest {
+                tool.latest = latest;
+                if tool.update.is_some() {
+                    tool.status = status(&tool.current, &tool.latest);
+                } else if compare(&tool.current, &tool.latest)
+                    .is_some_and(|ord| ord != Ordering::Less)
+                {
+                    tool.status = Status::Current;
+                }
+            }
+            tool.apply_policy(&self.config.policy(&tool.id), meta.versions);
+        } else {
+            let versions = vec![tool.latest.clone()];
+            tool.apply_policy(&self.config.policy(&tool.id), versions);
+        }
+        tool
+    }
+
+    fn runtime_cmake(&self, winget: Option<&Inventory>, agent: &ureq::Agent) -> Tool {
+        let mut tool = Tool::new("cmake", "CMake", "CLI", UNKNOWN);
+        let Some(path) = find("cmake") else {
+            return missing(tool);
+        };
+        tool.path = Some(path.clone());
+        let probe = Probe::Command(cmd(&["cmake", "--version"]));
+        tool.verify = Some(probe.clone());
+        match observe(&probe, self.config.scan_timeout_seconds, self.cancel) {
+            Ok(current) => tool.current = current,
+            Err(error) => return self.failed(tool, error),
+        }
+        let norm = path.to_string_lossy().replace('/', "\\").to_lowercase();
+        if let Some((pacman, pkg)) = msys2_package(&path, "cmake") {
+            let pacman_str = pacman.to_string_lossy().into_owned();
+            ready(
+                &mut tool,
+                "msys2",
+                cmd(&[&pacman_str, "-Sy", "--noconfirm", "--needed", &pkg]),
+            );
+            tool.resource = "msys2".into();
+            tool.detail = format!("CMake · MSYS2 pacman ({pkg}).");
+        } else if norm.contains("\\scoop\\") && find("scoop").is_some() {
+            ready(&mut tool, "scoop", cmd(&["scoop", "update", "cmake"]));
+            tool.detail = "CMake cài qua Scoop.".into();
+        } else if norm.contains("\\chocolatey\\") && find("choco").is_some() {
+            ready(
+                &mut tool,
+                "choco",
+                cmd(&["choco", "upgrade", "cmake", "-y", "--no-progress"]),
+            );
+            tool.detail = "CMake cài qua Chocolatey.".into();
+        } else if let Some((_, latest)) = winget.and_then(|w| w.winget.get("Kitware.CMake")) {
+            let command = winget_upgrade_cmd("Kitware.CMake");
+            tool.pin = Some([command.as_slice(), &cmd(&["--version", "{version}"])].concat());
+            tool.rollback = tool.pin.clone();
+            ready(&mut tool, "winget", command);
+            tool.resource = "winget".into();
+            tool.latest = latest.clone();
+            tool.status = status(&tool.current, &tool.latest);
+            tool.detail = "CMake · WinGet (Kitware.CMake).".into();
+            tool.apply_policy(&self.config.policy(&tool.id), vec![latest.clone()]);
+            return tool;
+        } else {
+            tool.manager = "system".into();
+            tool.status = Status::Managed;
+            tool.detail = "CMake cài đặt hệ thống.".into();
+        }
+        let url = "https://api.github.com/repos/Kitware/CMake/releases/latest";
+        if let Ok((meta, stale)) = self.metadata(url, || {
+            let value = get_json(agent, url)?;
+            let tag = value["tag_name"]
+                .as_str()
+                .and_then(version)
+                .context("GitHub release CMake thiếu tag_name")?;
+            Ok((Some(tag.clone()), vec![tag]))
+        }) {
+            tool.metadata_stale = stale;
+            if let Some(latest) = meta.latest {
+                tool.latest = latest;
+                if tool.update.is_some() {
+                    tool.status = status(&tool.current, &tool.latest);
+                } else if compare(&tool.current, &tool.latest)
+                    .is_some_and(|ord| ord != Ordering::Less)
+                {
+                    tool.status = Status::Current;
+                }
+            }
+            tool.apply_policy(&self.config.policy(&tool.id), meta.versions);
+        } else {
+            let versions = vec![tool.latest.clone()];
+            tool.apply_policy(&self.config.policy(&tool.id), versions);
+        }
+        tool
+    }
+}
+
+fn msys2_package(exe_path: &std::path::Path, tool_name: &str) -> Option<(PathBuf, String)> {
+    let bin_dir = exe_path.parent()?;
+    let subsys_dir = bin_dir.parent()?;
+    let root_dir = subsys_dir.parent()?;
+    let pacman = root_dir.join("usr").join("bin").join("pacman.exe");
+    if !pacman.is_file() {
+        return None;
+    }
+    let subsys = subsys_dir.file_name()?.to_string_lossy().to_lowercase();
+    let prefix = match subsys.as_str() {
+        "ucrt64" => "mingw-w64-ucrt-x86_64",
+        "mingw64" => "mingw-w64-x86_64",
+        "clang64" => "mingw-w64-clang-x86_64",
+        "mingw32" => "mingw-w64-i686",
+        "clangarm64" => "mingw-w64-clang-aarch64",
+        _ => return None,
+    };
+    Some((pacman, format!("{prefix}-{tool_name}")))
+}
+
+pub(super) fn parse_pacman_version(text: &str) -> Option<String> {
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("Version")
+            && let Some((_, val)) = rest.split_once(':')
+        {
+            let clean = val.trim().split('-').next().unwrap_or("");
+            return version(clean);
+        }
+    }
+    None
 }
 
 fn winget_upgrade_cmd(pkg_id: &str) -> crate::model::Command {

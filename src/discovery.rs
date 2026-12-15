@@ -1304,6 +1304,9 @@ fn parse_winget(output: &str) -> BTreeMap<String, (String, String)> {
         "GoLang.Go",
         "Microsoft.PowerShell",
         "Docker.DockerDesktop",
+        "LLVM.LLVM",
+        "Kitware.CMake",
+        "BrechtSanders.WinLibs.POSIX.UCRT",
         "zig.zig",
         "Python.Python.3.12",
         "Python.Python.3.13",
@@ -1619,6 +1622,14 @@ version = "1.90.0 (1159e78c4 2025-09-14)"
         let (zig_latest, zig_versions) = runtimes::parse_zig_releases(&zig_json).unwrap();
         assert_eq!(zig_latest, "0.14.0");
         assert_eq!(zig_versions, vec!["0.14.0", "0.13.0"]);
+
+        assert_eq!(
+            runtimes::parse_pacman_version(
+                "Name            : mingw-w64-ucrt-x86_64-gcc\nVersion         : 16.1.0-3\n"
+            )
+            .as_deref(),
+            Some("16.1.0")
+        );
     }
 
     #[test]
