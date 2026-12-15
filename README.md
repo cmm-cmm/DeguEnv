@@ -16,7 +16,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-00B4E6.svg" alt="License: MIT" /></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.89%2B-FF8A3D.svg" alt="Rust 1.89+" /></a>
-  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-0B1F3B.svg" alt="Platforms" />
+  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-0B1F3B.svg" alt="Platforms" />
 </p>
 
 A fast, Windows-first Rust application for discovering, diagnosing, and updating local runtimes and command-line developer tools. DeguEnv ships with an **intuitive interactive terminal UI (TUI)**, a **scriptable CLI mode** for automation, and **redacted JSON output**.
@@ -119,7 +119,7 @@ Exit codes: `0` success, `1` error or failed check/update, `130` cancelled.
 
 ## Configuration & Data
 
-By default, DeguEnv stores data and configuration in `%LOCALAPPDATA%\deguenv` on Windows (`$XDG_DATA_HOME/deguenv` or `~/.local/share/deguenv` on Linux/macOS), reading `deguenv.config.json` (with automatic backward-compatible fallback to `update-manager.config.json` and `update-hub.config.json`).
+By default, DeguEnv stores data and configuration in `%LOCALAPPDATA%\deguenv` on Windows (`$XDG_DATA_HOME/deguenv` or `~/.local/share/deguenv` on Linux), reading `deguenv.config.json` (with automatic backward-compatible fallback to `update-manager.config.json` and `update-hub.config.json`).
 
 Use [deguenv.config.example.json](deguenv.config.example.json) as a starting point and run `deguenv --help` for all CLI flags.
 
