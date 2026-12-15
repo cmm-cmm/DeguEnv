@@ -1,0 +1,39 @@
+name: Bug Report
+description: Report a bug, crash, or unexpected behavior in DeguEnv
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Clear description of what happened vs. what you expected.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: DeguEnv Version
+      description: Output of `deguenv --version`
+      placeholder: "deguenv 0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS & Terminal
+      placeholder: "Windows 11 24H2 / Windows Terminal / PowerShell 7"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: Commands or TUI actions to trigger the issue.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics / Redacted Output
+      description: Optional output from `deguenv --diagnose <id>` or `deguenv --check --report report.json` (secrets are automatically redacted).

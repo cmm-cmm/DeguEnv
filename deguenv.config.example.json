@@ -1,0 +1,35 @@
+{
+  "workers": 4,
+  "timeoutSeconds": 600,
+  "scanTimeoutSeconds": 45,
+  "includeNpm": true,
+  "ignoredNpm": [],
+  "disabledTools": [],
+  "providers": ["pnpm", "pipx", "uv", "dotnet", "cargo", "brew"],
+  "retries": 2,
+  "retryDelaySeconds": 2,
+  "cacheTtlSeconds": 900,
+  "cacheFallback": true,
+  "notify": false,
+  "logs": {
+    "retentionDays": 14,
+    "maxTotalMB": 200
+  },
+  "ui": {
+    "language": "vi",
+    "theme": "dark"
+  },
+  "sameMajor": false,
+  "policies": {},
+  "groups": {
+    "AI CLI": ["claude", "codex", "copilot", "agy", "herdr", "npm:opencode-ai"],
+    "Git tools": ["git", "lazygit", "gh"],
+    "npm": ["npm:*", "pnpm:*"]
+  },
+  "schedule": {
+    "enabled": false,
+    "time": "09:00",
+    "mode": "check"
+  },
+  "customTools": []
+}

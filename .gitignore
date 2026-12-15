@@ -1,0 +1,4 @@
+/target/
+/.deguenv/
+/deguenv.config.json
+*.log
