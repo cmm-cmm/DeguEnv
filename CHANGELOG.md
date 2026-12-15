@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **Core Runtime Adapters**: Native discovery and update integration for `Rust` (`rustup` + `channel-rust-stable.toml`), `Node.js` (`nodejs.org/dist/index.json` + `volta`/`fnm`/`nvm`/WinGet/Scoop/Chocolatey), `Python` (`endoflife.date` + `uv`/`pyenv`/Scoop/Chocolatey), `Go` (`go.dev/dl/?mode=json` + Scoop/Chocolatey/WinGet), `Bun` (`bun upgrade`), `Deno` (`deno upgrade` with pin & rollback), and `GitHub CLI` (`gh`).
+- **Core Runtime Adapters**: Native discovery and update integration for `Rust` (`rustup` + `channel-rust-stable.toml`), `Node.js` (`nodejs.org/dist/index.json` + `volta`/`fnm`/`nvm`/WinGet/Scoop/Chocolatey), `Python` (`endoflife.date` + `pymanager`/`uv`/`pyenv`/WinGet/Scoop/Chocolatey), `Go` (`go.dev/dl/?mode=json` + Scoop/Chocolatey/WinGet), `Bun` (`bun upgrade`), `Deno` (`deno upgrade` with pin & rollback), `Composer` (`composer self-update` with pin & rollback), and `GitHub CLI` (`gh`).
 - **Project Environment Doctor (`--doctor`)**: Evaluates `.deguenv.json` runtime version constraints (`semver` ranges) from the current or parent directory with text and `--json` output.
 - **Instant Snapshot Startup & Streaming Scans**: Loads `last-scan.json` immediately on TUI launch while refreshing in the background with progressive updates.
 - **Persistent TUI Preferences**: Remembers sort mode, status filter, active group, and catalog toggle across restarts (`ui-prefs.json`).
@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Fixed version extraction regex (`model::version`) to recognize Go's `go1.x.y` version format (e.g., `go version go1.24.2 windows/amd64` and `go.dev/dl/?mode=json`).
+- Fixed Python detection on Windows when installed via Python Install Manager (`pymanager` / `WindowsApps`) by probing PATH candidates in order instead of blindly skipping `WindowsApps`.
+- Hardened Windows `npm` global updates: isolated working directory to prevent local `.npmrc` interference, added `--no-audit --no-fund --no-update-notifier`, automatic cleanup of orphaned `.<pkg>-*` staging directories, retry/backoff on `EBUSY`/`ENOTEMPTY`/`EPERM`, automatic `--force` fallback on `EEXIST` shim conflicts, Node-bundled `npm-cli.js` execution for `npm` self-updates to avoid file locking, and direct filesystem version verification.
 
 ## [0.1.0] - 2026-12-15
 

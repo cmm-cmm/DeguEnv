@@ -232,7 +232,9 @@ impl Default for Config {
             ("Git tools", &["git", "lazygit", "gh"][..]),
             (
                 "Runtimes",
-                &["rust", "node", "python", "go", "php", "bun", "deno"][..],
+                &[
+                    "rust", "node", "python", "go", "php", "composer", "bun", "deno",
+                ][..],
             ),
             ("npm", &["npm:*", "pnpm:*"][..]),
         ];

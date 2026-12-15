@@ -22,7 +22,7 @@
   "sameMajor": false,
   "policies": {},
   "groups": {
-    "Runtimes": ["rust", "node", "python", "go", "php", "bun", "deno"],
+    "Runtimes": ["rust", "node", "python", "go", "php", "composer", "bun", "deno"],
     "AI CLI": ["claude", "codex", "copilot", "agy", "herdr", "npm:opencode-ai"],
     "Git tools": ["git", "lazygit", "gh"],
     "npm": ["npm:*", "pnpm:*"]

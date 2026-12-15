@@ -1,6 +1,9 @@
 mod fast_local;
 mod runtimes;
 
+pub(crate) use self::fast_local::{
+    cleanup_npm_staging_dirs, read_npm_installed_version, windows_bundled_npm_cli,
+};
 use self::{
     fast_local::{fast_cargo_inventory, fast_npm_inventory},
     runtimes::RUNTIME_IDS,
@@ -1294,7 +1297,14 @@ fn owning_npm<'a>(npm: &'a Inventory, name: &str, path: &Path) -> Option<&'a Pac
 
 fn parse_winget(output: &str) -> BTreeMap<String, (String, String)> {
     let mut found = BTreeMap::new();
-    let extra = ["OpenJS.NodeJS.LTS", "GoLang.Go"];
+    let extra = [
+        "OpenJS.NodeJS.LTS",
+        "GoLang.Go",
+        "Python.Python.3.12",
+        "Python.Python.3.13",
+        "Python.Python.3.14",
+        "Python.Python.3.15",
+    ];
     for id in BUILTINS.iter().filter_map(|tool| tool.winget).chain(extra) {
         for line in output.split(['\r', '\n']) {
             let mut fields = line
@@ -1382,12 +1392,26 @@ pub fn observe(probe: &Probe, timeout: u64, cancel: &AtomicBool) -> Result<Strin
             version(output.checked()?).context("Không đọc được phiên bản đang cài")
         }
         Probe::Package { manager, name } => {
+            if manager == "npm"
+                && let Some(ver) = read_npm_installed_version(name)
+            {
+                return Ok(ver);
+            }
             let command = if manager == "npm" {
                 cmd(&["npm", "list", "-g", name, "--depth=0", "--json"])
             } else {
                 inventory::inventory_command(manager)
             };
-            let output = process::run(&command, timeout, cancel, None, |_, _| {})?;
+            let isolated = matches!(manager.as_str(), "npm" | "pnpm")
+                .then(tempfile::tempdir)
+                .transpose()?;
+            let output = process::run(
+                &command,
+                timeout,
+                cancel,
+                isolated.as_ref().map(|dir| dir.path()),
+                |_, _| {},
+            )?;
             let text = if manager == "npm" && !output.stdout.trim().is_empty() {
                 &output.stdout
             } else {
@@ -1542,6 +1566,17 @@ version = "1.90.0 (1159e78c4 2025-09-14)"
         let (go_latest, go_versions) = runtimes::parse_go_releases(&go_json).unwrap();
         assert_eq!(go_latest, "1.24.2");
         assert_eq!(go_versions, vec!["1.24.2", "1.23.8"]);
+
+        let composer_json = serde_json::json!({
+            "stable": [
+                { "version": "2.11.4", "lts": false },
+                { "version": "2.2.34", "lts": true }
+            ]
+        });
+        let (composer_latest, composer_versions) =
+            runtimes::parse_composer_versions(&composer_json).unwrap();
+        assert_eq!(composer_latest, "2.11.4");
+        assert_eq!(composer_versions, vec!["2.11.4", "2.2.34"]);
     }
 
     #[test]
@@ -1570,6 +1605,20 @@ version = "1.90.0 (1159e78c4 2025-09-14)"
             .find(|p| p.name == "@scope/private-cli")
             .unwrap();
         assert!(priv_pkg.private);
+
+        fs::create_dir_all(nm.join(".pm2-a1b2c3d4")).unwrap();
+        fs::create_dir_all(nm.join(".other-12345678")).unwrap();
+        fs::create_dir_all(nm.join("@scope/.private-cli-deadbeef")).unwrap();
+        assert_eq!(fast_local::cleanup_npm_staging_dirs_in(&nm, "pm2"), 1);
+        assert!(!nm.join(".pm2-a1b2c3d4").exists());
+        assert!(nm.join("pm2").exists());
+        assert!(nm.join(".other-12345678").exists());
+        assert_eq!(
+            fast_local::cleanup_npm_staging_dirs_in(&nm, "@scope/private-cli"),
+            1
+        );
+        assert!(!nm.join("@scope/.private-cli-deadbeef").exists());
+        assert!(nm.join("@scope/private-cli").exists());
 
         let crates2 = dir.path().join(".crates2.json");
         fs::write(

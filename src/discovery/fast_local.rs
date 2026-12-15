@@ -7,6 +7,141 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub(super) fn npm_global_node_modules() -> Option<PathBuf> {
+    let mut rc_prefix: Option<PathBuf> = None;
+    if let Some(home) = env::var_os("USERPROFILE").or_else(|| env::var_os("HOME")) {
+        let user_rc = PathBuf::from(home).join(".npmrc");
+        if let Ok(content) = fs::read_to_string(&user_rc) {
+            for raw in content.lines() {
+                let line = raw.trim();
+                if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+                    continue;
+                }
+                if let Some((key, value)) = line.split_once('=')
+                    && key.trim().eq_ignore_ascii_case("prefix")
+                {
+                    let value = value.trim().trim_matches('"').trim_matches('\'');
+                    if !value.is_empty() {
+                        rc_prefix = Some(PathBuf::from(expand_php_path(value)));
+                    }
+                }
+            }
+        }
+    }
+    for (k, v) in env::vars() {
+        if k.eq_ignore_ascii_case("npm_config_prefix") && !v.is_empty() {
+            rc_prefix = Some(PathBuf::from(v));
+        }
+    }
+    let npm_exe_dir = find("npm").and_then(|p| p.parent().map(Path::to_path_buf));
+    let mut prefix_candidates: Vec<PathBuf> = Vec::new();
+    if let Some(p) = rc_prefix {
+        prefix_candidates.push(p);
+    }
+    #[cfg(windows)]
+    if let Some(appdata) = env::var_os("APPDATA") {
+        prefix_candidates.push(PathBuf::from(appdata).join("npm"));
+    }
+    if let Some(dir) = &npm_exe_dir {
+        prefix_candidates.push(dir.clone());
+        #[cfg(not(windows))]
+        if let Some(parent) = dir.parent() {
+            prefix_candidates.push(parent.to_path_buf());
+        }
+    }
+    prefix_candidates.into_iter().find_map(|candidate| {
+        let root = if cfg!(windows) {
+            candidate.join("node_modules")
+        } else {
+            candidate.join("lib/node_modules")
+        };
+        (candidate.is_absolute() && root.is_dir()).then_some(root)
+    })
+}
+
+pub(crate) fn read_npm_installed_version(name: &str) -> Option<String> {
+    if let Some(root) = npm_global_node_modules() {
+        let dir = if let Some((scope, pkg)) = name.split_once('/') {
+            root.join(scope).join(pkg)
+        } else {
+            root.join(name)
+        };
+        if let Some(pkg) = read_npm_package(&dir) {
+            return Some(pkg.version);
+        }
+    }
+    if name == "npm"
+        && let Some(dir) = find("npm").and_then(|p| p.parent().map(Path::to_path_buf))
+    {
+        let bundled = if cfg!(windows) {
+            dir.join("node_modules").join("npm")
+        } else {
+            dir.parent()
+                .map(|p| p.join("lib/node_modules/npm"))
+                .unwrap_or_default()
+        };
+        if let Some(pkg) = read_npm_package(&bundled) {
+            return Some(pkg.version);
+        }
+    }
+    None
+}
+
+pub(crate) fn cleanup_npm_staging_dirs(package_name: &str) -> usize {
+    let Some(root) = npm_global_node_modules() else {
+        return 0;
+    };
+    cleanup_npm_staging_dirs_in(&root, package_name)
+}
+
+pub(super) fn cleanup_npm_staging_dirs_in(root: &Path, package_name: &str) -> usize {
+    let (parent, prefix) = match package_name.split_once('/') {
+        Some((scope, pkg)) => (root.join(scope), format!(".{pkg}-")),
+        None => (root.to_path_buf(), format!(".{package_name}-")),
+    };
+    let Ok(entries) = fs::read_dir(&parent) else {
+        return 0;
+    };
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.starts_with(&prefix) || name.len() <= prefix.len() {
+            continue;
+        }
+        let path = entry.path();
+        if path.is_dir() && fs::remove_dir_all(&path).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
+pub(crate) fn windows_bundled_npm_cli() -> Option<(PathBuf, PathBuf)> {
+    #[cfg(not(windows))]
+    {
+        None
+    }
+    #[cfg(windows)]
+    {
+        let node = find("node")?;
+        let node_dir = node.parent()?;
+        let cli = node_dir.join("node_modules/npm/bin/npm-cli.js");
+        if !cli.is_file() {
+            return None;
+        }
+        if let Some(global_nm) = npm_global_node_modules() {
+            let bundled_nm = node_dir.join("node_modules");
+            if global_nm
+                .to_string_lossy()
+                .eq_ignore_ascii_case(&bundled_nm.to_string_lossy())
+            {
+                return None;
+            }
+        }
+        Some((node, cli))
+    }
+}
+
 pub(super) fn fast_npm_inventory() -> Option<Inventory> {
     let mut rc_lines = Vec::new();
     let mut rc_sources = Vec::new();

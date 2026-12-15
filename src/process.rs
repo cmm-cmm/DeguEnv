@@ -312,6 +312,9 @@ pub fn run_with_env(
         .env("FORCE_COLOR", "0")
         .env("CI", "1")
         .env("npm_config_progress", "false")
+        .env("npm_config_audit", "false")
+        .env("npm_config_fund", "false")
+        .env("npm_config_update_notifier", "false")
         .envs(variables.iter().copied())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -565,7 +568,7 @@ pub fn sanitized(value: Value) -> Value {
 pub fn transient(error: &str) -> bool {
     static PATTERN: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
-        r"(?i)ETIMEDOUT|ECONNRESET|EAI_AGAIN|ECONNREFUSED|ENETUNREACH|temporary failure|connection reset|timed out|hết thời gian chờ|HTTP\s+(?:429|502|503|504)\b"
+        r"(?i)ETIMEDOUT|ECONNRESET|EAI_AGAIN|ECONNREFUSED|ENETUNREACH|EBUSY|ENOTEMPTY|EPERM|temporary failure|connection reset|timed out|hết thời gian chờ|HTTP\s+(?:429|502|503|504)\b"
     ).unwrap()
     });
     PATTERN.is_match(error)
@@ -587,5 +590,9 @@ mod tests {
             "Authorization: Bearer [REDACTED]"
         );
         assert_eq!(redact("token=mysecretvalue123"), "token=[REDACTED]");
+        assert!(transient("npm error code ENOTEMPTY: directory not empty"));
+        assert!(transient("npm error code EBUSY: resource busy or locked"));
+        assert!(transient("EPERM: operation not permitted, rename"));
+        assert!(!transient("npm error code E404 Not Found"));
     }
 }

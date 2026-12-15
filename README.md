@@ -28,7 +28,7 @@ DeguEnv is built by [KonexForge](https://konexforge.com/).
 ## Highlights
 
 - **Fast local discovery & instant startup**: Instant snapshot load (`last-scan.json`) while background scans stream progressive results, single-pass `PATH` indexing for O(1) executable lookups, direct filesystem discovery for global `npm` packages (`node_modules`) and Cargo binaries (`.crates2.json`), direct HTTP npm registry metadata queries (with automatic CLI fallback for authenticated or proxied scopes), and parallel inventory + version probing.
-- **Core runtime management**: Built-in adapters for **Rust (`rustup`)**, **Node.js (`volta`/`fnm`/`nvm`/WinGet/Scoop/Chocolatey)**, **Python (`uv`/`pyenv`/Scoop/Chocolatey)**, **Go**, **Bun**, **Deno** (with version pin & rollback), **Windows Portable PHP**, and **GitHub CLI (`gh`)**, plus `.deguenv.json` project runtime verification (`--doctor`).
+- **Core runtime management**: Built-in adapters for **Rust (`rustup`)**, **Node.js (`volta`/`fnm`/`nvm`/WinGet/Scoop/Chocolatey)**, **Python (`pymanager`/`uv`/`pyenv`/WinGet/Scoop/Chocolatey)**, **Go**, **Bun**, **Deno** (with version pin & rollback), **Composer** (`composer self-update` with pin & rollback), **Windows Portable PHP**, and **GitHub CLI (`gh`)**, plus `.deguenv.json` project runtime verification (`--doctor`).
 - **Visual, responsive TUI**: Bilingual interface (English & Vietnamese), Dark / Light / Monochrome (`--color never`) themes styled with the official DeguEnv Brand Kit palette, crisp source and status icons, persistent UI preferences (sort, filter, active group, catalog mode), animated live scan progress, KPI metric cards, interactive plan preview with per-item toggles (`P`), `MAJOR` safety confirmation modal on Update All (`A`), inline per-tool policy editing in Tool Details, save-selection-as-group (`Shift+G`), live `PATH`/permission diagnostics (`Y`), interactive session history drill-down (`H`), and live worker scaling (`+/-`).
 - **Safe & recoverable updates**: Cross-process resource locking, durable transaction journals, distinct `UpdateFailed` status for accurate retry (`T`), automatic secret redaction (tokens, passwords, URL credentials, `npm_*` tokens), version pinning & rollback (`npm`, `pnpm`, `Cargo`, `.NET`, `Deno`, `PHP portable`, `customTools`), and guided/automated failure repair (`--fix`).
 - **Windows-first polish**: Embedded Windows executable icon & product metadata (`deguenv.ico`), Windows Task Scheduler integration, desktop notifications, and atomic Windows Portable PHP runtime upgrades with SHA-256 verification and automatic rollback.
@@ -61,7 +61,7 @@ cargo install --path . --locked
 
 | Source | Tools & Runtimes |
 | --- | --- |
-| **Core Runtimes** | Rust (`rustup`), Node.js (`volta`/`fnm`/`nvm`/WinGet/Scoop/Choco), Python (`uv`/`pyenv`/Scoop/Choco), Go, Bun, Deno |
+| **Core Runtimes** | Rust (`rustup`), Node.js (`volta`/`fnm`/`nvm`/WinGet/Scoop/Choco), Python (`pymanager`/`uv`/`pyenv`/WinGet/Scoop/Choco), Go, Bun, Deno, Composer |
 | **Built-in / WinGet / Scoop / Chocolatey** | Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI, Herdr, Git, Lazygit, GitHub CLI (`gh`) |
 | **npm & pnpm** | Global packages, including `npm` and `pnpm self-update` |
 | **pipx & uv** | Installed Python CLI applications (`pipx`, `uv tool`) |

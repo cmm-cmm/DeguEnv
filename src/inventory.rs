@@ -213,7 +213,15 @@ fn text_package(manager: &str, line: &str) -> Option<Package> {
 pub fn commands(manager: &str, package: &Package) -> (Command, Option<Command>, Option<Command>) {
     let name = &package.name;
     let template = match manager {
-        "npm" => cmd(&["npm", "install", "-g", &format!("{name}@{{version}}")]),
+        "npm" => cmd(&[
+            "npm",
+            "install",
+            "-g",
+            "--no-audit",
+            "--no-fund",
+            "--no-update-notifier",
+            &format!("{name}@{{version}}"),
+        ]),
         "pnpm" if pnpm_self(name) => cmd(&["pnpm", "self-update", "{version}"]),
         "pnpm" => cmd(&["pnpm", "add", "-g", &format!("{name}@{{version}}")]),
         "uv" => cmd(&[

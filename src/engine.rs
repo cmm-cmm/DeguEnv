@@ -239,6 +239,12 @@ pub fn repair(tools: &[Tool], history: &[Transaction], id: &str) -> Result<Vec<R
                 "Xác minh cache npm, rồi thử cập nhật.",
                 Some(vec![cmd(&["npm", "cache", "verify"])]),
             )
+        } else if tool.manager == "npm"
+            && ["eexist", "enotempty", "ebusy", "eperm"]
+                .iter()
+                .any(|marker| lower.contains(marker))
+        {
+            ("Dọn thư mục tạm npm và thử cập nhật lại.", Some(Vec::new()))
         } else if tool.manager == "winget"
             && [
                 "0x8a15000f",
@@ -659,17 +665,53 @@ impl Engine<'_> {
         entry.step = "prepared".into();
         self.store.transaction(entry)?;
         *journaled = true;
-        let isolated = item.tool.manager == "pnpm" && item.tool.manager_update;
+        let isolated = matches!(item.tool.manager.as_str(), "npm" | "pnpm");
         let temporary = isolated.then(tempfile::tempdir).transpose()?;
         let cwd = temporary.as_ref().map(|dir| dir.path());
+        let npm_pkg = (item.tool.manager == "npm").then(|| npm_package_name(item));
+        if let Some(pkg) = npm_pkg.as_deref() {
+            let cleaned = crate::discovery::cleanup_npm_staging_dirs(pkg);
+            if cleaned > 0 {
+                self.event(
+                    id,
+                    "prepare",
+                    &format!("Đã dọn {cleaned} thư mục tạm npm bị kẹt"),
+                );
+            }
+        }
         for command in &item.repair {
             entry.step = "repair".into();
             self.store.transaction(entry)?;
-            self.command(id, "repair", command, cwd, false)?;
+            self.command(id, "repair", command, cwd, false, None)?;
         }
         entry.step = item.action.name().into();
         self.store.transaction(entry)?;
-        self.command(id, item.action.name(), &item.command, cwd, true)?;
+        let mut exec_command = item.command.clone();
+        if item.tool.manager == "npm"
+            && item.tool.manager_update
+            && exec_command.first().map(String::as_str) == Some("npm")
+            && let Some((node_exe, bundled_cli)) = crate::discovery::windows_bundled_npm_cli()
+        {
+            let mut rewritten = vec![
+                node_exe.to_string_lossy().into_owned(),
+                bundled_cli.to_string_lossy().into_owned(),
+            ];
+            rewritten.extend(exec_command.iter().skip(1).cloned());
+            exec_command = rewritten;
+            self.event(
+                id,
+                "prepare",
+                "Dùng npm đi kèm Node.js để tránh khóa thư mục khi tự cập nhật npm",
+            );
+        }
+        self.command(
+            id,
+            item.action.name(),
+            &exec_command,
+            cwd,
+            true,
+            npm_pkg.as_deref(),
+        )?;
         entry.step = "verify".into();
         self.store.transaction(entry)?;
         self.event(id, "verify", "Xác minh phiên bản sau tác vụ");
@@ -704,11 +746,15 @@ impl Engine<'_> {
         command: &[String],
         cwd: Option<&std::path::Path>,
         retry: bool,
+        npm_pkg: Option<&str>,
     ) -> Result<()> {
-        for attempt in 0..=self.config.retries {
-            self.event(id, step, &format!("{:?}", safe_args(command)));
+        let mut current_cmd = command.to_vec();
+        let mut forced_eexist = false;
+        let mut attempt = 0_u8;
+        loop {
+            self.event(id, step, &format!("{:?}", safe_args(&current_cmd)));
             let output = process::run(
-                command,
+                &current_cmd,
                 Duration::from_secs(self.config.timeout_seconds),
                 self.cancel,
                 cwd,
@@ -724,31 +770,60 @@ impl Engine<'_> {
             });
             match result {
                 Ok(()) => return Ok(()),
-                Err(error)
+                Err(error) => {
+                    let text = format!("{error:#}");
+                    if retry
+                        && !forced_eexist
+                        && npm_pkg.is_some()
+                        && text.to_ascii_lowercase().contains("eexist")
+                        && !current_cmd.iter().any(|arg| arg == "--force")
+                    {
+                        forced_eexist = true;
+                        current_cmd.push("--force".into());
+                        self.event(
+                            id,
+                            "retry",
+                            "Phát hiện xung đột shim/file đã tồn tại (EEXIST), thử lại với --force",
+                        );
+                        continue;
+                    }
                     if retry
                         && attempt < self.config.retries
-                        && transient(&format!("{error:#}"))
-                        && !format!("{error:#}").contains("Hết thời gian chờ") =>
-                {
-                    let delay =
-                        Duration::from_secs(self.config.retry_delay_seconds * (1_u64 << attempt));
-                    self.event(
-                        id,
-                        "retry",
-                        &format!("Thử lại sau {} giây", delay.as_secs()),
-                    );
-                    let start = Instant::now();
-                    while start.elapsed() < delay {
-                        if self.cancel.load(AtomicOrdering::Relaxed) {
-                            bail!("Đã hủy");
+                        && transient(&text)
+                        && !text.contains("Hết thời gian chờ")
+                    {
+                        if let Some(pkg) = npm_pkg {
+                            let cleaned = crate::discovery::cleanup_npm_staging_dirs(pkg);
+                            if cleaned > 0 {
+                                self.event(
+                                    id,
+                                    "retry",
+                                    &format!("Đã dọn {cleaned} thư mục tạm npm trước khi thử lại"),
+                                );
+                            }
                         }
-                        thread::sleep(Duration::from_millis(50));
+                        let delay = Duration::from_secs(
+                            self.config.retry_delay_seconds * (1_u64 << attempt),
+                        );
+                        attempt += 1;
+                        self.event(
+                            id,
+                            "retry",
+                            &format!("Thử lại sau {} giây", delay.as_secs()),
+                        );
+                        let start = Instant::now();
+                        while start.elapsed() < delay {
+                            if self.cancel.load(AtomicOrdering::Relaxed) {
+                                bail!("Đã hủy");
+                            }
+                            thread::sleep(Duration::from_millis(50));
+                        }
+                        continue;
                     }
+                    return Err(error);
                 }
-                Err(error) => return Err(error),
             }
         }
-        unreachable!("retry loop always returns a result")
     }
 
     fn event(&self, id: &str, step: &str, message: &str) {
@@ -780,6 +855,26 @@ fn finish(entry: &mut Transaction, outcome: Outcome, error: Option<String>) {
     entry.status = outcome;
     entry.finished_at = Some(now());
     entry.error = error;
+}
+
+fn npm_package_name(item: &PlanItem) -> String {
+    if let Some(crate::model::Probe::Package { name, .. }) = &item.tool.verify {
+        return name.clone();
+    }
+    if let Some(spec) = item
+        .command
+        .iter()
+        .rev()
+        .find(|arg| !arg.starts_with('-') && arg.as_str() != "install" && arg.as_str() != "npm")
+    {
+        if let Some(idx) = spec.rfind('@')
+            && idx > 0
+        {
+            return spec[..idx].to_owned();
+        }
+        return spec.clone();
+    }
+    item.tool.name.clone()
 }
 
 pub fn recover(

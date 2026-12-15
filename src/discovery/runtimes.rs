@@ -1,12 +1,12 @@
 use super::{Inventory, Scanner, get_json, missing, observe, ready};
 use crate::{
     model::{Probe, Status, Tool, UNKNOWN, cmd, compare, status, version},
-    process::find,
+    process::{find, find_all},
 };
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use serde_json::Value;
-use std::cmp::Ordering;
+use std::{cmp::Ordering, collections::HashSet, path::PathBuf};
 
 #[derive(Deserialize)]
 struct NodeDistEntry {
@@ -15,7 +15,8 @@ struct NodeDistEntry {
     lts: Value,
 }
 
-pub(super) const RUNTIME_IDS: &[&str] = &["rust", "node", "python", "go", "bun", "deno"];
+pub(super) const RUNTIME_IDS: &[&str] =
+    &["rust", "node", "python", "go", "bun", "deno", "composer"];
 
 impl Scanner<'_> {
     pub(super) fn runtime(
@@ -34,6 +35,7 @@ impl Scanner<'_> {
             "go" => self.runtime_go(winget, agent),
             "bun" => self.runtime_bun(agent),
             "deno" => self.runtime_deno(agent),
+            "composer" => self.runtime_composer(agent),
             _ => return None,
         };
         if tool.status == Status::Missing && !self.all_supported {
@@ -180,35 +182,111 @@ impl Scanner<'_> {
         tool
     }
 
-    fn runtime_python(&self, _winget: Option<&Inventory>, agent: &ureq::Agent) -> Tool {
+    fn runtime_python(&self, winget: Option<&Inventory>, agent: &ureq::Agent) -> Tool {
         let mut tool = Tool::new("python", "Python", "RUNTIME", UNKNOWN);
-        let bin = if cfg!(windows) {
-            find("python")
-                .or_else(|| find("python3"))
-                .map(|p| ("python", p))
+        let names: &[&str] = if cfg!(windows) {
+            &["python", "python3"]
         } else {
-            find("python3")
-                .map(|p| ("python3", p))
-                .or_else(|| find("python").map(|p| ("python", p)))
+            &["python3", "python"]
         };
-        let Some((exe_name, path)) = bin else {
+        let mut candidates: Vec<(&str, PathBuf)> = Vec::new();
+        let mut seen = HashSet::new();
+        for &name in names {
+            for candidate in find_all(name) {
+                let key = candidate.to_string_lossy().to_lowercase();
+                if seen.insert(key) {
+                    candidates.push((name, candidate));
+                }
+            }
+        }
+        if candidates.is_empty()
+            && cfg!(windows)
+            && let Some(py_path) = find("py")
+        {
+            candidates.push(("py", py_path));
+        }
+        if candidates.is_empty() {
+            return missing(tool);
+        }
+
+        // Probe candidates in PATH order so real WindowsApps/pymanager installs work
+        // while empty Microsoft Store App Execution Alias stubs are skipped cleanly.
+        let mut resolved: Option<(&str, PathBuf, String, Probe)> = None;
+        let mut last_error = None;
+        let mut saw_non_stub = false;
+        for (idx, (exe_name, path)) in candidates.iter().enumerate() {
+            let norm = path.to_string_lossy().replace('/', "\\").to_lowercase();
+            let is_windows_apps = norm.contains("\\windowsapps\\");
+            if !is_windows_apps {
+                saw_non_stub = true;
+            }
+            let probe = if idx == 0 {
+                Probe::Command(cmd(&[exe_name, "--version"]))
+            } else {
+                Probe::Command(cmd(&[&path.to_string_lossy(), "--version"]))
+            };
+            match observe(&probe, self.config.scan_timeout_seconds, self.cancel) {
+                Ok(current) => {
+                    resolved = Some((*exe_name, path.clone(), current, probe));
+                    break;
+                }
+                Err(error) => {
+                    if !is_windows_apps {
+                        last_error = Some(error);
+                    }
+                }
+            }
+        }
+
+        let Some((_exe_name, path, current, probe)) = resolved else {
+            if let Some(error) = last_error.filter(|_| saw_non_stub) {
+                return self.failed(tool, error);
+            }
             return missing(tool);
         };
+
+        tool.path = Some(path.clone());
+        tool.verify = Some(probe);
+        tool.current = current;
+
         let norm = path.to_string_lossy().replace('/', "\\").to_lowercase();
-        // Skip empty Windows Store App Execution Alias stub
-        if norm.contains("\\windowsapps\\python") {
-            return missing(tool);
-        }
-        tool.path = Some(path);
-        let probe = Probe::Command(cmd(&[exe_name, "--version"]));
-        tool.verify = Some(probe.clone());
-        match observe(&probe, self.config.scan_timeout_seconds, self.cancel) {
-            Ok(current) => tool.current = current,
-            Err(error) => return self.failed(tool, error),
-        }
+        let all_norms: Vec<String> = candidates
+            .iter()
+            .map(|(_, p)| p.to_string_lossy().replace('/', "\\").to_lowercase())
+            .collect();
+        let branch: Vec<&str> = tool.current.split('.').take(2).collect();
+        let branch_tag = if branch.len() == 2 {
+            format!("{}.{}", branch[0], branch[1])
+        } else {
+            String::new()
+        };
+        let winget_id = if !branch_tag.is_empty() {
+            format!("Python.Python.{branch_tag}")
+        } else {
+            String::new()
+        };
+        let has_pymanager = cfg!(windows)
+            && find("py").is_some()
+            && (find("pymanager").is_some()
+                || all_norms
+                    .iter()
+                    .any(|p| p.contains("\\appdata\\local\\python\\")));
+
         if norm.contains("\\uv\\python\\") && find("uv").is_some() {
             ready(&mut tool, "uv", cmd(&["uv", "python", "upgrade"]));
             tool.detail = "Python runtime quản lý bởi uv.".into();
+        } else if has_pymanager && !branch_tag.is_empty() {
+            ready(
+                &mut tool,
+                "pymanager",
+                cmd(&["py", "install", "-u", "-y", &branch_tag]),
+            );
+            tool.pin = Some(cmd(&["py", "install", "-f", "-y", "{version}"]));
+            tool.rollback = tool.pin.clone();
+            tool.resource = "pymanager:python".into();
+            tool.detail = format!(
+                "Python {branch_tag} quản lý bởi Python Install Manager (`py install -u -y {branch_tag}`)."
+            );
         } else if norm.contains("\\scoop\\") && find("scoop").is_some() {
             ready(&mut tool, "scoop", cmd(&["scoop", "update", "python"]));
             tool.detail = "Python cài qua Scoop.".into();
@@ -219,6 +297,22 @@ impl Scanner<'_> {
                 cmd(&["choco", "upgrade", "python", "-y", "--no-progress"]),
             );
             tool.detail = "Python cài qua Chocolatey.".into();
+        } else if !winget_id.is_empty() && winget.and_then(|w| w.winget.get(&winget_id)).is_some() {
+            ready(
+                &mut tool,
+                "winget",
+                cmd(&[
+                    "winget",
+                    "upgrade",
+                    "--id",
+                    &winget_id,
+                    "-e",
+                    "--accept-package-agreements",
+                    "--accept-source-agreements",
+                ]),
+            );
+            tool.resource = "winget".into();
+            tool.detail = format!("Python {branch_tag} cài qua WinGet ({winget_id}).");
         } else {
             tool.manager = if norm.contains("pyenv") {
                 "pyenv".into()
@@ -236,10 +330,8 @@ impl Scanner<'_> {
             Ok((Some(latest), versions))
         }) {
             tool.metadata_stale = stale;
-            // Match same major.minor branch latest patch if present, otherwise overall latest
-            let branch: Vec<&str> = tool.current.split('.').take(2).collect();
-            let branch_prefix = if branch.len() == 2 {
-                format!("{}.{}.", branch[0], branch[1])
+            let branch_prefix = if !branch_tag.is_empty() {
+                format!("{branch_tag}.")
             } else {
                 String::new()
             };
@@ -406,6 +498,52 @@ impl Scanner<'_> {
         tool.apply_policy(&self.config.policy(&tool.id), versions);
         tool
     }
+
+    fn runtime_composer(&self, agent: &ureq::Agent) -> Tool {
+        let mut tool = Tool::new("composer", "Composer", "RUNTIME", "composer");
+        let Some(path) = find("composer") else {
+            return missing(tool);
+        };
+        tool.path = Some(path);
+        let probe = Probe::Command(cmd(&["composer", "--no-ansi", "--version"]));
+        tool.verify = Some(probe.clone());
+        match observe(&probe, self.config.scan_timeout_seconds, self.cancel) {
+            Ok(current) => tool.current = current,
+            Err(error) => return self.failed(tool, error),
+        }
+        ready(
+            &mut tool,
+            "composer",
+            cmd(&["composer", "self-update", "--stable", "--no-interaction"]),
+        );
+        tool.resource = "composer".into();
+        tool.pin = Some(cmd(&[
+            "composer",
+            "self-update",
+            "{version}",
+            "--no-interaction",
+        ]));
+        tool.rollback = tool.pin.clone();
+        tool.detail = "PHP Composer · hỗ trợ nâng cấp & rollback (`composer self-update`).".into();
+        let url = "https://getcomposer.org/versions";
+        if let Ok((meta, stale)) = self.metadata(url, || {
+            let value = get_json(agent, url)?;
+            let (latest, versions) = parse_composer_versions(&value)
+                .context("Không đọc được danh mục phát hành Composer")?;
+            Ok((Some(latest), versions))
+        }) {
+            tool.metadata_stale = stale;
+            if let Some(latest) = meta.latest {
+                tool.latest = latest;
+                tool.status = status(&tool.current, &tool.latest);
+            }
+            tool.apply_policy(&self.config.policy(&tool.id), meta.versions);
+        } else {
+            let versions = vec![tool.latest.clone()];
+            tool.apply_policy(&self.config.policy(&tool.id), versions);
+        }
+        tool
+    }
 }
 
 fn get_text(agent: &ureq::Agent, url: &str) -> Result<String> {
@@ -485,4 +623,19 @@ pub(super) fn parse_go_releases(value: &Value) -> Option<(String, Vec<String>)> 
     }
     let latest = versions.first()?.clone();
     Some((latest, versions))
+}
+
+pub(super) fn parse_composer_versions(value: &Value) -> Option<(String, Vec<String>)> {
+    let list = value.get("stable")?.as_array()?;
+    let mut versions = Vec::new();
+    for entry in list {
+        if let Some(ver) = entry["version"].as_str().and_then(version) {
+            versions.push(ver);
+        }
+    }
+    let highest = versions
+        .iter()
+        .max_by(|a, b| compare(a, b).unwrap_or(Ordering::Equal))
+        .cloned()?;
+    Some((highest, versions))
 }
