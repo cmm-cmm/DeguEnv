@@ -46,28 +46,26 @@
   var cmdCopyBtn = document.getElementById("hero-cmd-copy");
 
   var heroCmds = {
+    npm: {
+      prompt: ">",
+      text: "npm install -g deguenv"
+    },
+    npx: {
+      prompt: ">",
+      text: "npx deguenv --demo"
+    },
     cargo: {
       prompt: ">",
       text: "cargo install --git https://github.com/cmm-cmm/DeguEnv --locked"
     },
-    demo: {
-      prompt: ">",
-      text: "deguenv --demo --color always"
-    },
     doctor: {
       prompt: ">",
       text: "deguenv --doctor --json"
-    },
-    npm: {
-      comingSoon: true,
-      note: isVi
-        ? "Gói npm / npx hiện sắp có — chưa phát hành lệnh cài đặt chính thức."
-        : "npm / npx packages are coming soon — intentionally left unpublished for now."
     }
   };
 
   function selectHeroCmd(key) {
-    var cfg = heroCmds[key] || heroCmds.cargo;
+    var cfg = heroCmds[key] || heroCmds.npm;
     cmdModes.forEach(function (btn) {
       btn.setAttribute("aria-selected", btn.getAttribute("data-cmd-key") === key ? "true" : "false");
     });

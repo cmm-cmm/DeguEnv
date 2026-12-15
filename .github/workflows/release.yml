@@ -1,10 +1,13 @@
-# Automated Build, Tag, and GitHub Release workflow for DeguEnv.
+# Automated Build, Tag, GitHub Release, and npm Publish workflow for DeguEnv.
 #
 # - Triggered automatically on push/merge to `main`.
 # - Publishes ONLY when the package version in Cargo.toml has no `vX.Y.Z` tag
 #   on origin yet; non-version merges to `main` exit cleanly in `plan`.
+# - npm packages (`deguenv` and `@cmm_cmm/deguenv-*`) are always built and
+#   uploaded as an artifact, and published automatically via npm Trusted
+#   Publishing (OIDC, no stored token) when `vars.NPM_PUBLISH == 'true'`.
 # - Run manually via `workflow_dispatch` with `dry_run: true` (default) to
-#   verify builds and archives on any branch without tagging or publishing.
+#   verify builds, archives, and npm packages on any branch without tagging or publishing.
 # - The website (`site/`) is deployed independently by Cloudflare Workers Builds
 #   on every push to `main` (see wrangler.toml).
 name: Release
@@ -15,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Build and verify archives only; do not tag or publish"
+        description: "Build and verify archives & npm packages only; do not tag or publish"
         type: boolean
         default: true
 
@@ -146,13 +149,27 @@ jobs:
           retention-days: 7
 
   build-linux:
-    name: Build Linux x64
+    name: Build Linux (${{ matrix.label }})
     needs: [plan, check]
-    runs-on: ubuntu-latest
+    # Build on Ubuntu 22.04 so binaries link against glibc 2.35 for broad distro compatibility.
+    runs-on: ubuntu-22.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: x64
+            target: x86_64-unknown-linux-gnu
+            archive_platform: linux-x86_64
+            cross: false
+          - label: ARM64
+            target: aarch64-unknown-linux-gnu
+            archive_platform: linux-aarch64
+            cross: true
     env:
       VERSION: ${{ needs.plan.outputs.version }}
-      TARGET: x86_64-unknown-linux-gnu
+      TARGET: ${{ matrix.target }}
+      ARCHIVE_PLATFORM: ${{ matrix.archive_platform }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -161,15 +178,26 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: x86_64-unknown-linux-gnu
+          targets: ${{ matrix.target }}
+
+      - if: matrix.cross
+        name: Install ARM64 cross linker
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu
+          echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" >> "$GITHUB_ENV"
 
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
 
       - name: Build release binary
         run: cargo build --release --locked --target ${{ env.TARGET }}
 
-      - name: Verify binary version
+      - if: ${{ !matrix.cross }}
+        name: Verify binary version
         shell: bash
         run: |
           bin="target/${{ env.TARGET }}/release/deguenv"
@@ -180,8 +208,8 @@ jobs:
       - name: Package Linux tar.gz archive
         shell: bash
         run: |
-          stage="stage/deguenv-v${{ env.VERSION }}-linux-x86_64"
-          archive="dist/deguenv-v${{ env.VERSION }}-linux-x86_64.tar.gz"
+          stage="stage/deguenv-v${{ env.VERSION }}-${{ env.ARCHIVE_PLATFORM }}"
+          archive="dist/deguenv-v${{ env.VERSION }}-${{ env.ARCHIVE_PLATFORM }}.tar.gz"
           mkdir -p "$stage" dist
           cp "target/${{ env.TARGET }}/release/deguenv" "$stage/"
           chmod +x "$stage/deguenv"
@@ -191,7 +219,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: dist-linux-${{ env.VERSION }}
+          name: dist-${{ env.ARCHIVE_PLATFORM }}-${{ env.VERSION }}
           path: dist/
           if-no-files-found: error
           retention-days: 7
@@ -215,16 +243,28 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: dist-linux-${{ env.VERSION }}
+          name: dist-linux-x86_64-${{ env.VERSION }}
+          path: out/dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-linux-aarch64-${{ env.VERSION }}
           path: out/dist
 
       - name: Generate and verify SHA-256 checksums
         shell: bash
         run: |
           cd out/dist
-          sha256sum deguenv-v${{ env.VERSION }}-windows-x86_64.zip > deguenv-v${{ env.VERSION }}-windows-x86_64.zip.sha256
-          sha256sum deguenv-v${{ env.VERSION }}-linux-x86_64.tar.gz > deguenv-v${{ env.VERSION }}-linux-x86_64.tar.gz.sha256
-          sha256sum deguenv-v${{ env.VERSION }}-windows-x86_64.zip deguenv-v${{ env.VERSION }}-linux-x86_64.tar.gz > SHA256SUMS
+          for asset in \
+            "deguenv-v${VERSION}-windows-x86_64.zip" \
+            "deguenv-v${VERSION}-linux-x86_64.tar.gz" \
+            "deguenv-v${VERSION}-linux-aarch64.tar.gz"; do
+            sha256sum "$asset" > "${asset}.sha256"
+          done
+          sha256sum \
+            "deguenv-v${VERSION}-windows-x86_64.zip" \
+            "deguenv-v${VERSION}-linux-x86_64.tar.gz" \
+            "deguenv-v${VERSION}-linux-aarch64.tar.gz" > SHA256SUMS
           sha256sum -c SHA256SUMS
           cat SHA256SUMS
 
@@ -247,10 +287,18 @@ jobs:
               "",
               "---",
               "",
+              "### Install via npm / npx",
+              "",
+              "```bash",
+              "npm install -g deguenv",
+              "npx deguenv --demo",
+              "```",
+              "",
               "### Downloads & Verification",
               "",
               f"- **Windows x64**: `deguenv-v{version}-windows-x86_64.zip`",
               f"- **Linux x64**: `deguenv-v{version}-linux-x86_64.tar.gz`",
+              f"- **Linux ARM64**: `deguenv-v{version}-linux-aarch64.tar.gz`",
               "- **Checksums**: `SHA256SUMS`",
               "",
               "Verify downloads with `sha256sum -c SHA256SUMS` (Linux) or `Get-FileHash` (PowerShell).",
@@ -312,10 +360,12 @@ jobs:
           if gh release view "$tag" -R "$REPO" > /dev/null 2>&1; then
             echo "Release $tag already exists; leaving existing assets intact"
           else
+            release_flag="--latest"
+            case "$VERSION" in *-*) release_flag="--prerelease" ;; esac
             gh release create "$tag" out/dist/* \
               -R "$REPO" \
               --verify-tag \
-              --latest \
+              "$release_flag" \
               --title "DeguEnv v$VERSION (Windows & Linux)" \
               --notes-file out/release-notes.md
           fi
@@ -330,3 +380,90 @@ jobs:
             curl -fsSLO "$base/$asset"
           done < SHA256SUMS
           sha256sum -c SHA256SUMS
+
+  # npm: the `deguenv` launcher and one `@cmm_cmm/deguenv-<platform>` package per binary (docs/release.md).
+  # Packages and tarballs are always built and kept as an artifact. They are published automatically
+  # on release merges to `main` when repository variable NPM_PUBLISH is "true", using npm Trusted
+  # Publishing (OIDC) with no stored token. Prereleases go to `next`; stable versions go to `latest`.
+  npm:
+    name: Build & Publish npm packages
+    needs: [plan, build-windows, build-linux, publish]
+    if: ${{ always() && needs.plan.outputs.build == 'true' && needs.build-windows.result == 'success' && needs.build-linux.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-windows-${{ env.VERSION }}
+          path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-linux-x86_64-${{ env.VERSION }}
+          path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-linux-aarch64-${{ env.VERSION }}
+          path: dist
+
+      # Trusted publishing requires npm 11.5.1 or later. Do NOT set registry-url: it would write
+      # an .npmrc expecting NODE_AUTH_TOKEN instead of using OIDC.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Ensure npm >= 11.5.1
+        run: npm install --global npm@^11.5.1
+
+      - name: Run npm launcher tests
+        run: node --test npm/deguenv/test/launcher.test.js
+
+      - name: Assemble npm packages
+        run: node scripts/release/npm-pack.mjs "$VERSION" dist npm-out
+
+      - name: Pack tarballs (preserving Linux executable bits)
+        shell: bash
+        run: |
+          mkdir -p npm-tarballs
+          for pkg in linux-x64 linux-arm64 win32-x64 deguenv; do
+            npm pack "./npm-out/$pkg" --pack-destination npm-tarballs
+          done
+          ls -lh npm-tarballs
+          tar -tvzf npm-tarballs/cmm_cmm-deguenv-linux-x64-${VERSION}.tgz | grep 'bin/deguenv'
+          tar -tvzf npm-tarballs/cmm_cmm-deguenv-linux-arm64-${VERSION}.tgz | grep 'bin/deguenv'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-packages-${{ env.VERSION }}
+          path: |
+            npm-out
+            npm-tarballs
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish to npm (platform packages first, then deguenv)
+        if: needs.plan.outputs.release == 'true' && vars.NPM_PUBLISH == 'true'
+        shell: bash
+        run: |
+          tag=latest
+          case "$VERSION" in *-*) tag=next ;; esac
+          for pkg in linux-x64 linux-arm64 win32-x64 deguenv; do
+            name=$(node -p "require('./npm-out/$pkg/package.json').name")
+            if npm view "${name}@${VERSION}" version > /dev/null 2>&1; then
+              echo "${name}@${VERSION} is already published on npm; skipping"
+            else
+              # The ./ keeps npm from reading npm-out/<pkg> as a GitHub owner/repo shorthand.
+              # Trusted publishing adds provenance automatically when the repository is public.
+              npm publish "./npm-out/$pkg" --access public --tag "$tag"
+            fi
+          done

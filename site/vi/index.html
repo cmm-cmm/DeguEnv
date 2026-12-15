@@ -75,7 +75,7 @@
       "url": "https://deguenv.konexforge.com/vi/",
       "applicationCategory": "DeveloperApplication",
       "applicationSubCategory": "Development Environment Manager",
-      "operatingSystem": "Windows x64, Linux x64",
+      "operatingSystem": "Windows x64, Linux x64, Linux ARM64",
       "softwareVersion": "0.2.0",
       "datePublished": "2026-12-15",
       "installUrl": "https://deguenv.konexforge.com/vi/#install",
@@ -94,9 +94,9 @@
         { "@type": "Question", "name": "DeguEnv là gì?",
           "acceptedAnswer": { "@type": "Answer", "text": "DeguEnv là trình quản lý môi trường phát triển mã nguồn mở miễn phí (giấy phép MIT) viết bằng Rust, giúp quét, chẩn đoán và cập nhật an toàn các runtime lập trình, 14 AI coding CLI và gói toàn cục qua giao diện TUI trực quan hoặc CLI xuất JSON." } },
         { "@type": "Question", "name": "DeguEnv hỗ trợ hệ điều hành nào?",
-          "acceptedAnswer": { "@type": "Answer", "text": "DeguEnv hỗ trợ Windows x64 và Linux x64, chạy mượt trên Windows Terminal, PowerShell, conhost và các terminal Linux hiện đại." } },
-        { "@type": "Question", "name": "Có thể cài DeguEnv bằng npm hoặc npx chưa?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Gói npm và npx hiện đang được chuẩn bị và sẽ sắp có. Hiện tại bạn có thể tải bản dựng sẵn Windows .zip / Linux .tar.gz từ GitHub Releases hoặc cài qua Cargo (cargo install --git https://github.com/cmm-cmm/DeguEnv --locked)." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "DeguEnv hỗ trợ Windows x64 (gồm Windows ARM64 qua giả lập) và Linux x64 / ARM64 (glibc), chạy mượt trên Windows Terminal, PowerShell, conhost, WSL và các terminal Linux hiện đại." } },
+        { "@type": "Question", "name": "Có thể cài DeguEnv bằng npm hoặc npx không?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Có. Chạy npm install -g deguenv để cài toàn cục hoặc npx deguenv --demo để chạy thử ngay. npm chỉ tải đúng gói binary cho nền tảng máy bạn (@cmm_cmm/deguenv-win32-x64, @cmm_cmm/deguenv-linux-x64 hoặc @cmm_cmm/deguenv-linux-arm64)." } },
         { "@type": "Question", "name": "DeguEnv hỗ trợ những công cụ AI CLI nào?",
           "acceptedAnswer": { "@type": "Answer", "text": "DeguEnv theo dõi phiên bản thực tế và hỗ trợ cập nhật cho 14 AI CLI & Local LLM: Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI (agy), Herdr, Gemini CLI, Qwen Code, OpenCode, Cline CLI, Amp CLI, Goose, Aider, Kiro CLI và Ollama." } },
         { "@type": "Question", "name": "DeguEnv xử lý lỗi cập nhật npm trên Windows như thế nào?",
@@ -148,23 +148,23 @@
     <div class="container">
       <div class="hero-beacon">
         <span class="pulse-dot" aria-hidden="true"></span>
-        <span>v0.2.0 PHÁT HÀNH · Windows x64 &amp; Linux x64 · Rust MIT</span>
+        <span>v0.2.0 PHÁT HÀNH · Windows x64 &amp; Linux x64 / ARM64 · Rust MIT</span>
       </div>
       <h1>Một công cụ. Mọi runtime.<br><em>Luôn cập nhật.</em></h1>
       <p class="hero-sub">Trung tâm điều khiển môi trường lập trình bằng Rust không phụ thuộc runtime ngoài — quét, chẩn đoán và cập nhật an toàn mọi ngôn ngữ, 14 AI coding CLI, chuỗi công cụ C/C++ và gói toàn cục qua TUI song ngữ hoặc CLI xuất JSON.</p>
 
       <div class="cmd-bar" aria-label="Thanh lệnh nhanh">
         <div class="cmd-modes" role="tablist">
-          <button type="button" class="cmd-mode" role="tab" aria-selected="true" data-cmd-key="cargo">Cargo</button>
-          <button type="button" class="cmd-mode" role="tab" aria-selected="false" data-cmd-key="demo">Chạy thử Demo</button>
+          <button type="button" class="cmd-mode" role="tab" aria-selected="true" data-cmd-key="npm">npm</button>
+          <button type="button" class="cmd-mode" role="tab" aria-selected="false" data-cmd-key="npx">npx Demo</button>
+          <button type="button" class="cmd-mode" role="tab" aria-selected="false" data-cmd-key="cargo">Cargo</button>
           <button type="button" class="cmd-mode" role="tab" aria-selected="false" data-cmd-key="doctor">Project Doctor</button>
-          <button type="button" class="cmd-mode soon" role="tab" aria-selected="false" data-cmd-key="npm">npm · npx (Sắp có)</button>
         </div>
         <div class="cmd-stage">
           <span class="cmd-prompt" id="hero-cmd-prompt">&gt; </span>
-          <code id="hero-cmd-code">cargo install --git https://github.com/cmm-cmm/DeguEnv --locked</code>
+          <code id="hero-cmd-code">npm install -g deguenv</code>
           <span class="cmd-note" id="hero-cmd-note" hidden></span>
-          <button type="button" class="cmd-copy" id="hero-cmd-copy" data-copy-text="cargo install --git https://github.com/cmm-cmm/DeguEnv --locked">Sao chép</button>
+          <button type="button" class="cmd-copy" id="hero-cmd-copy" data-copy-text="npm install -g deguenv">Sao chép</button>
         </div>
       </div>
 
@@ -514,15 +514,17 @@ $ deguenv --demo --color always</pre></div>
           </div>
         </article>
 
-        <article class="inst-card coming">
+        <article class="inst-card featured">
           <div class="inst-head">
             <h3>npm &amp; npx</h3>
-            <span class="badge-soon">Sắp có</span>
+            <span class="badge-live">v0.2.0 Có sẵn</span>
           </div>
-          <p>Cài đặt nhanh không cần biên dịch qua <code>npm</code> và chạy thử trực tiếp bằng <code>npx</code> đang trong lộ trình phát hành.</p>
-          <div class="soon-panel">
-            <strong>Sắp có — chưa phát hành lên npm</strong>
-            Mục <code>npm</code> và <code>npx</code> hiện được để trống chờ phát hành gói chính thức. Hãy tải bản nén từ GitHub Releases hoặc cài qua Cargo ở trên.
+          <p>Cài đặt nhanh không cần biên dịch qua <code>npm</code> hoặc chạy thử tức thì bằng <code>npx</code>. Tự động tải đúng gói binary cho máy của bạn (Windows x64, Linux x64 / ARM64).</p>
+          <div class="code-snippet"><pre>$ npm install -g deguenv
+$ npx deguenv --demo</pre></div>
+          <div class="inst-actions">
+            <a class="btn btn-primary" href="https://www.npmjs.com/package/deguenv">Xem trên npm</a>
+            <button type="button" class="cmd-copy" data-copy-text="npm install -g deguenv">Sao chép</button>
           </div>
         </article>
       </div>
@@ -594,11 +596,11 @@ $ deguenv --demo --color always</pre></div>
         </details>
         <details class="faq-item">
           <summary>DeguEnv hỗ trợ hệ điều hành nào?</summary>
-          <div class="faq-body">DeguEnv hỗ trợ <strong>Windows x64</strong> và <strong>Linux x64</strong>, chạy mượt trên Windows Terminal, PowerShell, conhost, WSL và các terminal Linux hiện đại.</div>
+          <div class="faq-body">DeguEnv hỗ trợ <strong>Windows x64</strong> (gồm Windows ARM64 qua giả lập) và <strong>Linux x64 / ARM64 (glibc)</strong>, chạy mượt trên Windows Terminal, PowerShell, conhost, WSL và các terminal Linux hiện đại.</div>
         </details>
         <details class="faq-item">
-          <summary>Có thể cài DeguEnv bằng npm hoặc npx chưa?</summary>
-          <div class="faq-body">Gói <code>npm</code> và <code>npx</code> hiện đang ở trạng thái <strong>sắp có</strong>. Bạn có thể tải ngay bản dựng sẵn Windows <code>.zip</code> / Linux <code>.tar.gz</code> tại GitHub Releases hoặc cài bằng Cargo.</div>
+          <summary>Có thể cài DeguEnv bằng npm hoặc npx không?</summary>
+          <div class="faq-body">Có! Chạy <code>npm install -g deguenv</code> để cài toàn cục hoặc <code>npx deguenv --demo</code> để chạy thử tức thì. npm tự động chỉ tải gói binary khớp với hệ điều hành và CPU của bạn.</div>
         </details>
         <details class="faq-item">
           <summary>DeguEnv hỗ trợ những công cụ AI CLI nào?</summary>
@@ -648,6 +650,7 @@ $ deguenv --demo --color always</pre></div>
       <div><strong>DeguEnv v0.2.0</strong> · Giấy phép MIT · Sản phẩm của <a href="https://konexforge.com/">KonexForge</a></div>
       <nav class="footer-links" aria-label="Chân trang">
         <a href="https://github.com/cmm-cmm/DeguEnv">GitHub</a>
+        <a href="https://www.npmjs.com/package/deguenv">npm</a>
         <a href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Phát hành</a>
         <a href="https://github.com/cmm-cmm/DeguEnv/blob/main/CHANGELOG.md">Nhật ký thay đổi</a>
         <a href="https://github.com/cmm-cmm/DeguEnv/blob/main/SECURITY.md">Bảo mật</a>

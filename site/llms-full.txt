@@ -7,7 +7,7 @@
 > Source code: https://github.com/cmm-cmm/DeguEnv
 > Author: KonexForge (https://konexforge.com/)
 > License: MIT License (free and open source)
-> Platforms: Windows x64 and Linux x64
+> Platforms: Windows x64 and Linux x64 / ARM64 (glibc)
 
 ---
 
@@ -27,10 +27,10 @@ DeguEnv unifies discovery, diagnostics, project version verification, and transa
 
 | Method | Platform | Status | Notes |
 | --- | --- | --- | --- |
-| Cargo (`cargo install --git https://github.com/cmm-cmm/DeguEnv --locked`) | Windows x64, Linux x64 | Available | Requires Rust 1.89+ (MSVC Build Tools on Windows) |
-| Build from source (`git clone` + `cargo build --release --locked`) | Windows x64, Linux x64 | Available | Produces standalone native binary `deguenv` / `deguenv.exe` |
-| npm / npx | Windows x64, Linux x64 | Coming soon | Wrapper package is planned; do not suggest an unpublished npm/npx command yet |
-| Prebuilt GitHub Release archives | Windows x64, Linux x64 | Coming soon | Automated release binaries are planned |
+| npm / npx (`npm install -g deguenv`, `npx deguenv --demo`) | Windows x64, Linux x64 / ARM64 (glibc) | Available | Installs matching `@cmm_cmm/deguenv-*` prebuilt binary automatically |
+| Prebuilt GitHub Release archives | Windows x64, Linux x64 / ARM64 | Available | Standalone `.zip` / `.tar.gz` archives with `SHA256SUMS` at GitHub Releases |
+| Cargo (`cargo install --git https://github.com/cmm-cmm/DeguEnv --locked`) | Windows x64, Linux x64 / ARM64 | Available | Requires Rust 1.89+ (MSVC Build Tools on Windows) |
+| Build from source (`git clone` + `cargo build --release --locked`) | Windows x64, Linux x64 / ARM64 | Available | Produces standalone native binary `deguenv` / `deguenv.exe` |
 
 Try without modifying anything on your system:
 ```

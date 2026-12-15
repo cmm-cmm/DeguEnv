@@ -50,6 +50,14 @@ jobs:
       - name: Run Tests
         run: cargo test --locked
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Run npm launcher tests
+        run: node --test npm/deguenv/test/launcher.test.js
+
       - name: Verify website metadata and changelog consistency
         if: runner.os == 'Linux'
         shell: bash

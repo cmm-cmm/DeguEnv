@@ -2,4 +2,6 @@
 /.deguenv/
 /.wrangler/
 /deguenv.config.json
+/npm-out/
+/npm-tarballs/
 *.log
