@@ -153,29 +153,32 @@ fn navigation(frame: &mut Frame, ui: &mut Dashboard, area: Rect) {
             let errors = ui
                 .tools
                 .iter()
-                .filter(|tool| ui.in_group(tool) && tool.status == Status::CheckFailed)
+                .filter(|tool| {
+                    ui.in_group(tool)
+                        && matches!(tool.status, Status::CheckFailed | Status::UpdateFailed)
+                })
                 .count();
             if errors > 0 {
                 Line::from(vec![
                     emph(
                         AMBER,
                         if updatable > 0 {
-                            format!("⬆ {updatable}  ")
+                            format!("↑ {updatable}  ")
                         } else {
                             String::new()
                         },
                     ),
-                    emph(RED, format!("✖ {errors} {} ", language.text("lỗi", "err"))),
+                    emph(RED, format!("× {errors} {} ", language.text("lỗi", "err"))),
                 ])
             } else if updatable > 0 {
                 Line::from(emph(
                     AMBER,
-                    format!("⬆ {updatable} {} ", language.text("bản mới", "updates")),
+                    format!("↑ {updatable} {} ", language.text("bản mới", "updates")),
                 ))
             } else if !ui.tools.is_empty() {
                 Line::from(emph(
                     GREEN,
-                    format!("✔ {} ", language.text("Mới nhất", "Up to date")),
+                    format!("✓ {} ", language.text("Mới nhất", "Up to date")),
                 ))
             } else {
                 Line::default()
@@ -285,7 +288,7 @@ fn title(frame: &mut Frame, area: Rect, text: &str, context: Option<&str>, ui: &
     let [name, status] =
         Layout::horizontal([Constraint::Fill(1), Constraint::Length(status_width)]).areas(top);
     frame.render_widget(
-        Paragraph::new(Line::from(vec![emph(TEAL, "◆ "), emph(TEXT, text)]))
+        Paragraph::new(Line::from(vec![emph(TEAL, " ▪ "), emph(TEXT, text)]))
             .style(style(TEXT).bg(RAISED)),
         name,
     );
@@ -319,7 +322,7 @@ fn title(frame: &mut Frame, area: Rect, text: &str, context: Option<&str>, ui: &
             } else if ui.paused.load(Ordering::Relaxed) {
                 (
                     language
-                        .text("Ⅱ Tạm dừng hàng đợi", "Ⅱ Queue paused")
+                        .text("▪ Tạm dừng hàng đợi", "▪ Queue paused")
                         .to_owned(),
                     AMBER,
                 )
@@ -329,7 +332,7 @@ fn title(frame: &mut Frame, area: Rect, text: &str, context: Option<&str>, ui: &
                     PURPLE,
                 )
             } else {
-                (language.text("● Sẵn sàng", "● Ready").to_owned(), GREEN)
+                (language.text("• Sẵn sàng", "• Ready").to_owned(), GREEN)
             };
         let mut parts = vec![emph(color, format!(" {state_text}"))];
         if ui.busy()
@@ -423,21 +426,21 @@ fn dashboard_metrics(ui: &Dashboard) -> [Metric; 4] {
         .count();
     [
         Metric::new(
-            language.text("▣ Đã cài", "▣ Installed"),
+            language.text("▪ Đã cài", "▪ Installed"),
             if updatable > 0 {
-                format!("{installed}  ⬆{updatable}")
+                format!("{installed}  ↑ {updatable}")
             } else {
                 installed.to_string()
             },
             TEAL,
         ),
         Metric::new(
-            language.text("☑ Đã chọn", "☑ Selected"),
+            language.text("✓ Đã chọn", "✓ Selected"),
             format!("{selected}/{eligible}"),
             AMBER,
         ),
         Metric::new(
-            "⚡ Worker",
+            "▸ Worker",
             if counts.queued > 0 {
                 format!(
                     "{}/{} · {}+",
@@ -452,9 +455,9 @@ fn dashboard_metrics(ui: &Dashboard) -> [Metric; 4] {
         ),
         Metric::new(
             if counts.failed > 0 {
-                language.text("✖ Hoàn tất", "✖ Completed")
+                language.text("× Hoàn tất", "× Completed")
             } else {
-                language.text("✔ Hoàn tất", "✔ Completed")
+                language.text("✓ Hoàn tất", "✓ Completed")
             },
             if counts.failed > 0 {
                 format!(
@@ -513,7 +516,7 @@ fn tools(frame: &mut Frame, area: Rect, ui: &mut Dashboard, visible: &[usize]) {
         return;
     }
     let panel_block = panel(
-        language.text("☰ Danh sách công cụ", "☰ Tools"),
+        language.text("▪ Danh sách công cụ", "▪ Tools"),
         if ui.focus == Focus::Tools {
             TEAL
         } else {
@@ -778,13 +781,13 @@ fn tools(frame: &mut Frame, area: Rect, ui: &mut Dashboard, visible: &[usize]) {
         } else {
             let empty = if ui.tools.is_empty() {
                 language.text(
-                    "◌ Chưa tìm thấy công cụ. Nhấn R để quét lại.",
-                    "◌ No tools found. Press R to rescan.",
+                    "· Chưa tìm thấy công cụ. Nhấn R để quét lại.",
+                    "· No tools found. Press R to rescan.",
                 )
             } else {
                 language.text(
-                    "◌ Bộ lọc hiện tại chưa có kết quả.",
-                    "◌ No tools match this filter.",
+                    "· Bộ lọc hiện tại chưa có kết quả.",
+                    "· No tools match this filter.",
                 )
             };
             frame.render_widget(
@@ -819,7 +822,7 @@ fn tools(frame: &mut Frame, area: Rect, ui: &mut Dashboard, visible: &[usize]) {
         headers.push(language.text("Hiện tại", "Installed"));
     }
     if show_source {
-        widths.push(Constraint::Length(14));
+        widths.push(Constraint::Length(15));
         headers.push(language.text("Nguồn", "Source"));
     }
     widths.push(Constraint::Length(status_width));
@@ -839,7 +842,7 @@ fn tools(frame: &mut Frame, area: Rect, ui: &mut Dashboard, visible: &[usize]) {
                 phase = format!("{spin} {}", stage(&job.stage, language));
                 label = &phase;
             } else if job.is_some_and(|job| job.stage == "lock" && job.outcome.is_none()) {
-                label = language.text("◷ Chờ khóa", "◷ Locked");
+                label = language.text("~ Chờ khóa", "~ Locked");
             }
             let row_color = if job.is_some_and(Job::active) {
                 PURPLE
@@ -852,7 +855,7 @@ fn tools(frame: &mut Frame, area: Rect, ui: &mut Dashboard, visible: &[usize]) {
                 TEXT
             };
             let mut name = if tool.metadata_stale {
-                format!("◷ {}", redact(&tool.name))
+                format!("~ {}", redact(&tool.name))
             } else {
                 redact(&tool.name)
             };
@@ -861,9 +864,9 @@ fn tools(frame: &mut Frame, area: Rect, ui: &mut Dashboard, visible: &[usize]) {
             }
             let mut cells = vec![
                 Cell::from(if chosen {
-                    "●"
+                    "•"
                 } else if tool.eligible() {
-                    "○"
+                    "◦"
                 } else {
                     "·"
                 })
@@ -947,7 +950,7 @@ fn tools(frame: &mut Frame, area: Rect, ui: &mut Dashboard, visible: &[usize]) {
 
 fn inspector(frame: &mut Frame, area: Rect, tool: Option<&Tool>, language: Language) {
     let card = panel(
-        language.text("◈ Chi tiết công cụ", "◈ Tool details"),
+        language.text("▪ Chi tiết công cụ", "▪ Tool details"),
         BORDER,
     );
     let body = card.inner(area);
@@ -1041,7 +1044,7 @@ fn inspector(frame: &mut Frame, area: Rect, tool: Option<&Tool>, language: Langu
             Paragraph::new(vec![
                 Line::from(emph(
                     PURPLE,
-                    language.text("⚡ Lệnh cập nhật", "⚡ Update command"),
+                    language.text("› Lệnh cập nhật", "› Update command"),
                 )),
                 Line::from(span(TEXT, line)),
             ])
@@ -1052,9 +1055,9 @@ fn inspector(frame: &mut Frame, area: Rect, tool: Option<&Tool>, language: Langu
     if !hint.is_empty() {
         frame.render_widget(
             Paragraph::new(Line::from(vec![
-                emph(TEAL, " ◈ I "),
-                span(MUTED, language.text("Chi tiết · ", "Details · ")),
-                emph(PURPLE, "⚑ Y "),
+                emph(TEAL, " I "),
+                span(MUTED, language.text("Chi tiết  ·  ", "Details  ·  ")),
+                emph(PURPLE, "Y "),
                 span(MUTED, language.text("Chẩn đoán", "Diagnose")),
             ]))
             .style(style(TEXT).bg(RAISED)),
@@ -1104,7 +1107,7 @@ fn command_for(tool: &Tool, language: Language) -> Option<String> {
 fn dashboard_workers(frame: &mut Frame, area: Rect, ui: &Dashboard) {
     let language = ui.appearance().language;
     let counts = counts(&ui.jobs);
-    let card = panel("⚡ Worker", BORDER).title_bottom(
+    let card = panel("▸ Worker", BORDER).title_bottom(
         Line::from(vec![
             emph(PURPLE, " W "),
             span(MUTED, language.text("Tác vụ ", "Jobs ")),
@@ -1194,9 +1197,9 @@ fn active_job(ui: &Dashboard, slot: usize) -> Option<&Job> {
 fn dashboard_logs(frame: &mut Frame, area: Rect, ui: &mut Dashboard, visible: &[usize]) {
     let language = ui.appearance().language;
     let title = if ui.filter_logs {
-        language.text("☰ Nhật ký mục đang trỏ", "☰ Selected tool log")
+        language.text("▪ Nhật ký mục đang trỏ", "▪ Selected tool log")
     } else {
-        language.text("☰ Nhật ký trực tiếp", "☰ Live log")
+        language.text("▪ Nhật ký trực tiếp", "▪ Live log")
     };
     let card = panel(
         title,
@@ -1260,7 +1263,7 @@ fn render_log(
                 "error" => ("×", RED),
                 "warning" | "stderr" | "retry" => ("!", AMBER),
                 "done" => ("✓", GREEN),
-                "scan" => ("◇", TEAL),
+                "scan" => ("◦", TEAL),
                 _ => ("›", PURPLE),
             };
             let mut parts = vec![
@@ -1396,7 +1399,7 @@ fn actions(frame: &mut Frame, area: Rect, ui: &mut Dashboard, visible: &[usize])
             };
             let foreground = if focused { BG } else { accent };
             let mut spans = Vec::with_capacity(3);
-            if rect.width >= 13 {
+            if rect.width >= 16 {
                 spans.push(span(foreground, format!("{} ", action.icon())));
             }
             spans.push(emph(

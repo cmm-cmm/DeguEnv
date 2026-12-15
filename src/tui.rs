@@ -104,11 +104,11 @@ impl Section {
 
     fn icon(self) -> &'static str {
         match self {
-            Self::Tools => "☰",
-            Self::Jobs => "⚡",
-            Self::History => "◷",
-            Self::Settings => "⚙",
-            Self::About => "✦",
+            Self::Tools => "▪",
+            Self::Jobs => "▸",
+            Self::History => "◦",
+            Self::Settings => "▫",
+            Self::About => "•",
         }
     }
 
@@ -272,13 +272,13 @@ impl Action {
 
     fn icon(self) -> &'static str {
         match self {
-            Self::Update => "⬆",
-            Self::Selected => "☑",
-            Self::All => "⚡",
-            Self::Info => "◈",
-            Self::Jobs => "⚙",
-            Self::Refresh => "↻",
-            Self::Exit => "✖",
+            Self::Update => "↑",
+            Self::Selected => "✓",
+            Self::All => "»",
+            Self::Info => "▪",
+            Self::Jobs => "▸",
+            Self::Refresh => "›",
+            Self::Exit => "×",
         }
     }
 

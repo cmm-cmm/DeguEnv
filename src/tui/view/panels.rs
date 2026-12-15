@@ -239,7 +239,7 @@ pub(super) fn draw_panel(
                 let checked = enabled.get(idx).copied().unwrap_or(true);
                 let active = idx == *cursor;
                 let marker = if active { "▸ " } else { "  " };
-                let box_str = if checked { "[●] " } else { "[ ] " };
+                let box_str = if checked { "[✓] " } else { "[ ] " };
                 let mut row = vec![
                     emph(if active { TEAL } else { DIM }, marker),
                     emph(if checked { TEAL } else { DIM }, box_str),
@@ -264,7 +264,7 @@ pub(super) fn draw_panel(
                     _ => {}
                 }
                 if item.tool.metadata_stale {
-                    row.push(emph(AMBER, "  [◷ cache]"));
+                    row.push(emph(AMBER, "  [~ cache]"));
                 }
                 if item.rollback_available {
                     row.push(span(DIM, "  · rollback OK"));

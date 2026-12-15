@@ -9,20 +9,20 @@ use ratatui::{
 };
 use std::time::Duration;
 
-pub(super) const BG: Color = Color::Rgb(11, 31, 59); // DeguEnv Navy #0B1F3B
-pub(super) const SURFACE: Color = Color::Rgb(16, 39, 71);
-pub(super) const RAISED: Color = Color::Rgb(24, 52, 90);
-pub(super) const SELECTED: Color = Color::Rgb(14, 72, 98);
-pub(super) const BORDER: Color = Color::Rgb(91, 107, 143); // Secondary #5B6B8F
-pub(super) const TEXT: Color = Color::Rgb(230, 237, 245); // Surface #E6EDF5
-pub(super) const MUTED: Color = Color::Rgb(138, 155, 173); // Muted #8A9BAD
-pub(super) const DIM: Color = Color::Rgb(108, 126, 152);
-pub(super) const TEAL: Color = Color::Rgb(64, 224, 255); // Highlight Cyan #40E0FF
-pub(super) const PURPLE: Color = Color::Rgb(199, 181, 255);
-pub(super) const GREEN: Color = Color::Rgb(134, 232, 174);
-pub(super) const AMBER: Color = Color::Rgb(255, 138, 61); // Brand Orange #FF8A3D
-pub(super) const RED: Color = Color::Rgb(255, 122, 144);
-pub(super) const ALTERNATE: Color = Color::Rgb(19, 44, 79);
+pub(super) const BG: Color = Color::Rgb(10, 12, 16); // Deep obsidian canvas #0A0C10
+pub(super) const SURFACE: Color = Color::Rgb(15, 18, 24); // Calm dark panel #0F1218
+pub(super) const RAISED: Color = Color::Rgb(23, 28, 37); // Subtle header & pill #171C25
+pub(super) const SELECTED: Color = Color::Rgb(21, 44, 58); // Crisp cyan-tinted focus #152C3A
+pub(super) const BORDER: Color = Color::Rgb(48, 56, 70); // Quiet hairline border #303846
+pub(super) const TEXT: Color = Color::Rgb(224, 230, 238); // Crisp off-white #E0E6EE
+pub(super) const MUTED: Color = Color::Rgb(130, 142, 160); // Secondary slate #828EA0
+pub(super) const DIM: Color = Color::Rgb(86, 96, 112); // Subtle dim slate #566070
+pub(super) const TEAL: Color = Color::Rgb(56, 198, 232); // Refined DeguEnv Cyan #38C6E8
+pub(super) const PURPLE: Color = Color::Rgb(175, 152, 240);
+pub(super) const GREEN: Color = Color::Rgb(86, 204, 140);
+pub(super) const AMBER: Color = Color::Rgb(242, 153, 74); // Refined DeguEnv Orange #F2994A
+pub(super) const RED: Color = Color::Rgb(240, 113, 132);
+pub(super) const ALTERNATE: Color = Color::Rgb(18, 22, 29); // Subtle zebra row #12161D
 
 const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
@@ -90,32 +90,30 @@ pub(super) fn panel(title: impl Into<String>, accent: Color) -> Block<'static> {
 
 pub(super) fn source_icon(manager: &str) -> &'static str {
     match manager {
-        "native" => "⌘",
-        "winget" => "◈",
-        "npm" | "pnpm" => "⬡",
-        "uv" | "pipx" | "pyenv" => "◎",
-        "cargo" | "rustup" => "⚙",
-        "volta" | "fnm" | "nvm" => "⬡",
-        "dotnet" => "◆",
-        "brew" => "❖",
-        "php-portable" => "⟐",
-        "scoop" | "choco" => "▣",
-        "custom" => "★",
-        "system" => "◉",
+        "native" => "›",
+        "winget" | "scoop" | "choco" => "▪",
+        "npm" | "pnpm" | "volta" | "fnm" | "nvm" => "▫",
+        "uv" | "pipx" | "pyenv" => "◦",
+        "cargo" | "rustup" => "*",
+        "dotnet" => "+",
+        "brew" => "~",
+        "php-portable" => "#",
+        "custom" => "@",
+        "system" => "•",
         _ => "·",
     }
 }
 
 pub(super) fn status(status: Status, language: Language) -> (&'static str, Color) {
     match status {
-        Status::Outdated => (language.text("⬆ Có bản mới", "⬆ Update"), AMBER),
-        Status::Current => (language.text("✔ Hiện hành", "✔ Current"), GREEN),
-        Status::Ready => (language.text("◈ Tự kiểm tra", "◈ Self-check"), TEAL),
-        Status::Missing => (language.text("◌ Chưa cài", "◌ Not installed"), DIM),
-        Status::Managed => (language.text("↗ Nguồn riêng", "↗ Managed"), MUTED),
-        Status::Held => (language.text("⊘ Đang giữ", "⊘ Held"), PURPLE),
-        Status::CheckFailed => (language.text("✖ Lỗi kiểm tra", "✖ Check failed"), RED),
-        Status::UpdateFailed => (language.text("✖ Lỗi cập nhật", "✖ Update failed"), RED),
+        Status::Outdated => (language.text("↑ Có bản mới", "↑ Update"), AMBER),
+        Status::Current => (language.text("✓ Hiện hành", "✓ Current"), GREEN),
+        Status::Ready => (language.text("• Tự kiểm tra", "• Self-check"), TEAL),
+        Status::Missing => (language.text("◦ Chưa cài", "◦ Not installed"), DIM),
+        Status::Managed => (language.text("› Nguồn riêng", "› Managed"), MUTED),
+        Status::Held => (language.text("= Đang giữ", "= Held"), PURPLE),
+        Status::CheckFailed => (language.text("× Lỗi kiểm tra", "× Check failed"), RED),
+        Status::UpdateFailed => (language.text("× Lỗi cập nhật", "× Update failed"), RED),
         Status::Unavailable => (language.text("– Bỏ qua", "– Skipped"), DIM),
     }
 }

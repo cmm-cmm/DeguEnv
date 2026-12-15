@@ -75,7 +75,7 @@ cargo install --path . --locked
 
 Run `deguenv` in any interactive terminal:
 
-- **Navigation (`F1–F5` or mouse click)**: `☰ Tools`, `⚡ Jobs`, `◷ History`, `⚙ Settings`, `✦ About`.
+- **Navigation (`F1–F5` or mouse click)**: `Tools`, `Jobs`, `History`, `Settings`, `About`.
 - **Browse, Search & Filter**:
   - `↑/↓` or `J/K` to navigate, `Space` to toggle selection, `Ctrl+A` to select all eligible tools in the active filter.
   - `/` to search (supports `←/→`, `Ctrl+U`, `Ctrl+W`), `V` to cycle status filters (`All / Updates / Running / Attention / Selected`), `O` to sort (`Group / Status / Name A–Z / Source / Priority`), `g` to switch configured groups (including `"Runtimes"`, `"AI CLI"`, `"Git tools"`, `"npm"`), `Shift+G` to save checked tools as a new group, `Z` to toggle the full supported catalog.
