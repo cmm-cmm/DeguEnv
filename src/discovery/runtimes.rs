@@ -56,7 +56,7 @@ impl Scanner<'_> {
             "java" => self.runtime_java(winget, agent),
             "dotnet-sdk" => self.runtime_dotnet_sdk(winget, agent),
             "pwsh" => self.runtime_pwsh(winget, agent),
-            "docker" => self.runtime_docker(winget),
+            "docker" => self.runtime_docker(winget, agent),
             "flutter" => self.runtime_flutter(),
             "ruby" => self.runtime_ruby(winget, agent),
             "zig" => self.runtime_zig(winget, agent),
@@ -823,34 +823,80 @@ impl Scanner<'_> {
         tool
     }
 
-    fn runtime_docker(&self, winget: Option<&Inventory>) -> Tool {
+    fn runtime_docker(&self, winget: Option<&Inventory>, agent: &ureq::Agent) -> Tool {
         let mut tool = Tool::new("docker", "Docker CLI", "CLI", "system");
         let Some(path) = find("docker") else {
             return missing(tool);
         };
-        tool.path = Some(path);
+        tool.path = Some(path.clone());
         let probe = Probe::Command(cmd(&["docker", "--version"]));
         tool.verify = Some(probe.clone());
-        match observe(&probe, self.config.scan_timeout_seconds, self.cancel) {
-            Ok(current) => tool.current = current,
+        let cli_ver = match observe(&probe, self.config.scan_timeout_seconds, self.cancel) {
+            Ok(current) => current,
             Err(error) => return self.failed(tool, error),
-        }
-        tool.status = Status::Managed;
+        };
+        tool.current = cli_ver.clone();
+        let norm = path.to_string_lossy().replace('/', "\\").to_lowercase();
         if let Some((desktop_ver, desktop_latest)) =
             winget.and_then(|w| w.winget.get("Docker.DockerDesktop"))
         {
-            tool.manager = "docker".into();
-            if compare(desktop_ver, desktop_latest) == Some(Ordering::Less) {
-                tool.detail = format!(
-                    "Docker Desktop {desktop_ver} có bản mới {desktop_latest} (cập nhật trong Docker Desktop hoặc `winget upgrade Docker.DockerDesktop`)."
-                );
-            } else {
-                tool.detail = format!("Docker Desktop {desktop_ver} (trình cập nhật tích hợp).");
-            }
+            let command = winget_upgrade_cmd("Docker.DockerDesktop");
+            tool.name = "Docker Desktop".into();
+            tool.current = desktop_ver.clone();
+            tool.latest = desktop_latest.clone();
+            tool.verify = Some(Probe::Package {
+                manager: "winget".into(),
+                name: "Docker.DockerDesktop".into(),
+            });
+            tool.pin = Some([command.as_slice(), &cmd(&["--version", "{version}"])].concat());
+            ready(&mut tool, "winget", command);
+            tool.resource = "winget".into();
+            tool.status = status(&tool.current, &tool.latest);
+            tool.detail =
+                format!("Docker Desktop (CLI {cli_ver}) · WinGet (Docker.DockerDesktop).");
+            tool.apply_policy(&self.config.policy(&tool.id), vec![desktop_latest.clone()]);
+            return tool;
+        }
+        if norm.contains("\\scoop\\") && find("scoop").is_some() {
+            ready(&mut tool, "scoop", cmd(&["scoop", "update", "docker"]));
+            tool.detail = "Docker CLI cài qua Scoop.".into();
+        } else if norm.contains("\\chocolatey\\") && find("choco").is_some() {
+            ready(
+                &mut tool,
+                "choco",
+                cmd(&["choco", "upgrade", "docker-desktop", "-y", "--no-progress"]),
+            );
+            tool.detail = "Docker Desktop cài qua Chocolatey.".into();
         } else {
+            tool.manager = "system".into();
+            tool.status = Status::Managed;
             tool.detail = "Docker CLI cài đặt hệ thống.".into();
         }
-        tool.apply_policy(&self.config.policy(&tool.id), Vec::new());
+        let url = "https://api.github.com/repos/docker/cli/releases/latest";
+        if let Ok((meta, stale)) = self.metadata(url, || {
+            let value = get_json(agent, url)?;
+            let tag = value["tag_name"]
+                .as_str()
+                .and_then(version)
+                .context("GitHub release Docker CLI thiếu tag_name")?;
+            Ok((Some(tag.clone()), vec![tag]))
+        }) {
+            tool.metadata_stale = stale;
+            if let Some(latest) = meta.latest {
+                tool.latest = latest;
+                if tool.update.is_some() {
+                    tool.status = status(&tool.current, &tool.latest);
+                } else if compare(&tool.current, &tool.latest)
+                    .is_some_and(|ord| ord != Ordering::Less)
+                {
+                    tool.status = Status::Current;
+                }
+            }
+            tool.apply_policy(&self.config.policy(&tool.id), meta.versions);
+        } else {
+            let versions = vec![tool.latest.clone()];
+            tool.apply_policy(&self.config.policy(&tool.id), versions);
+        }
         tool
     }
 

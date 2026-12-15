@@ -113,7 +113,7 @@ const BUILTINS: &[Builtin] = &[
         group: "AI",
         npm: None,
         winget: None,
-        github: None,
+        github: Some("herdrdev/herdr"),
         native_cmd: Some("update"),
     },
     Builtin {
@@ -753,6 +753,22 @@ impl Scanner<'_> {
         }
         // Enrich native/standalone AI CLIs with exact upstream latest versions
         if tool.latest == UNKNOWN {
+            if builtin.id == "herdr" {
+                let url = "https://herdr.dev/latest.json";
+                if let Ok((meta, stale)) = self.metadata(url, || {
+                    let value = get_json(agent, url)?;
+                    let latest = value["version"]
+                        .as_str()
+                        .and_then(version)
+                        .context("Manifest Herdr thiếu phiên bản")?;
+                    Ok((Some(latest.clone()), vec![latest]))
+                }) {
+                    tool.metadata_stale = stale;
+                    if let Some(latest) = meta.latest {
+                        apply_upstream_latest(&mut tool, latest);
+                    }
+                }
+            }
             if builtin.id == "claude" {
                 let gcs_url = "https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/latest";
                 if let Ok((meta, stale)) = self.metadata(gcs_url, || {
@@ -1491,6 +1507,26 @@ fn owning_npm<'a>(npm: &'a Inventory, name: &str, path: &Path) -> Option<&'a Pac
     }
 }
 
+fn parse_winget_id(output: &str, id: &str) -> Option<(String, String)> {
+    for line in output.split(['\r', '\n']) {
+        let mut fields = line
+            .split_whitespace()
+            .skip_while(|field| !field.eq_ignore_ascii_case(id));
+        if fields.next().is_none() {
+            continue;
+        }
+        let Some(current) = fields.next().and_then(version) else {
+            continue;
+        };
+        let latest = fields
+            .next()
+            .and_then(version)
+            .unwrap_or_else(|| current.clone());
+        return Some((current, latest));
+    }
+    None
+}
+
 fn parse_winget(output: &str) -> BTreeMap<String, (String, String)> {
     let mut found = BTreeMap::new();
     let extra = [
@@ -1519,22 +1555,8 @@ fn parse_winget(output: &str) -> BTreeMap<String, (String, String)> {
         "RubyInstallerTeam.RubyWithDevKit.3.4",
     ];
     for id in BUILTINS.iter().filter_map(|tool| tool.winget).chain(extra) {
-        for line in output.split(['\r', '\n']) {
-            let mut fields = line
-                .split_whitespace()
-                .skip_while(|field| !field.eq_ignore_ascii_case(id));
-            if fields.next().is_none() {
-                continue;
-            }
-            let Some(current) = fields.next().and_then(version) else {
-                continue;
-            };
-            let latest = fields
-                .next()
-                .and_then(version)
-                .unwrap_or_else(|| current.clone());
-            found.insert(id.into(), (current, latest));
-            break;
+        if let Some(pair) = parse_winget_id(output, id) {
+            found.insert(id.into(), pair);
         }
     }
     found
@@ -1609,6 +1631,24 @@ pub fn observe(probe: &Probe, timeout: u64, cancel: &AtomicBool) -> Result<Strin
                 && let Some(ver) = read_npm_installed_version(name)
             {
                 return Ok(ver);
+            }
+            if manager == "winget" {
+                let command = cmd(&[
+                    "winget",
+                    "list",
+                    "--id",
+                    name,
+                    "--exact",
+                    "--source",
+                    "winget",
+                    "--disable-interactivity",
+                    "--accept-source-agreements",
+                ]);
+                let output = process::run(&command, timeout, cancel, None, |_, _| {})?;
+                let text = output.checked()?;
+                return parse_winget_id(text, name)
+                    .map(|(current, _)| current)
+                    .with_context(|| format!("WinGet không tìm thấy {name}"));
             }
             let command = if manager == "npm" {
                 cmd(&["npm", "list", "-g", name, "--depth=0", "--json"])

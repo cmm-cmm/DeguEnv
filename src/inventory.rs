@@ -43,6 +43,14 @@ pub fn inventory_command(manager: &str) -> Command {
         "dotnet" => cmd(&["dotnet", "tool", "list", "--global"]),
         "cargo" => cmd(&["cargo", "install", "--list"]),
         "brew" => cmd(&["brew", "info", "--json=v2", "--installed"]),
+        "winget" => cmd(&[
+            "winget",
+            "list",
+            "--source",
+            "winget",
+            "--disable-interactivity",
+            "--accept-source-agreements",
+        ]),
         _ => unreachable!("unsupported inventory: {manager}"),
     }
 }
