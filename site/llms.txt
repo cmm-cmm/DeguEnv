@@ -1,16 +1,16 @@
 # DeguEnv
 
-> DeguEnv is a free, open-source (MIT) Universal Development Environment Manager written in Rust: "One tool. Every runtime. Always up to date." It discovers, diagnoses, and safely updates local runtimes, AI coding CLIs, and global developer packages through an interactive terminal UI (TUI) and a scriptable CLI with redacted JSON output. Platforms: Windows x64 and Linux x64. Built by KonexForge.
+> DeguEnv is a free, open-source (MIT) Universal Development Environment Manager written in Rust: "One tool. Every runtime. Always up to date." It discovers, diagnoses, and safely updates local runtimes, AI coding CLIs, and global developer packages through an interactive terminal UI (TUI) and a scriptable CLI with redacted JSON output. Platforms: Windows x64 and Linux x64 / ARM64. Built by KonexForge.
 
 Key facts:
 
-- Platforms: Windows x64 (Windows Terminal, PowerShell, conhost) and Linux x64.
+- Platforms: Windows x64 (Windows Terminal, PowerShell, conhost; Windows ARM64 via emulation) and Linux x64 / ARM64 (glibc).
 - Command: `deguenv` (interactive TUI by default, or headless CLI via `--check`, `--plan`, `--doctor`, `--update-all --yes`).
-- Current release: v0.2.0 (MIT License, Rust 1.89+, standalone native binary with zero Node.js runtime dependency).
+- Current release: v0.2.1 (MIT License, Rust 1.89+, standalone native binary with zero Node.js runtime dependency).
 - Installation:
-  - Cargo (available now): `cargo install --git https://github.com/cmm-cmm/DeguEnv --locked` or build from source with `cargo build --release --locked`.
-  - npm / npx: Coming soon (package publishing is planned; no npm/npx command is live yet).
+  - npm / npx (available now): `npm install -g deguenv` or `npx deguenv --demo` (installs the prebuilt `@cmm_cmm/deguenv-*` platform binary automatically; https://www.npmjs.com/package/deguenv).
   - Prebuilt GitHub Release binaries (Windows .zip / Linux .tar.gz + SHA256SUMS): Available now at https://github.com/cmm-cmm/DeguEnv/releases/latest.
+  - Cargo (available now): `cargo install --git https://github.com/cmm-cmm/DeguEnv --locked` or build from source with `cargo build --release --locked`.
 - Supported AI CLIs & Local LLMs (14): Claude Code (`claude`), Codex CLI (`codex`), GitHub Copilot (`copilot`), Antigravity CLI (`agy`), Gemini CLI (`gemini`), Qwen Code (`qwen`), OpenCode (`opencode`), Herdr (`herdr`), Cline CLI (`cline`), Amp CLI (`amp`), Goose (`goose`), Aider (`aider`), Kiro CLI (`kiro-cli`), Ollama (`ollama`).
 - Supported Core Runtimes (13+): Rust (`rustup`), Node.js (WinGet `OpenJS.NodeJS`/`LTS`, Volta, fnm, Scoop, Chocolatey), Python (`pymanager`, uv, pyenv, WinGet, Scoop, Chocolatey), Go, C/C++ (GCC via MSYS2 `pacman`/WinLibs/Scoop/Choco, Clang/LLVM, CMake), Java JDK (Temurin/OpenJDK), .NET SDK, Windows Portable PHP (atomic upgrade + SHA-256 + rollback), Composer (`composer self-update`), Bun, Deno (pin/rollback), Flutter SDK, Ruby, Zig.
 - Supported Shell, DevOps & Package Managers: Git, Lazygit, GitHub CLI (`gh`), PowerShell 7+ (`pwsh`), Docker Desktop / Docker CLI, npm, pnpm (including `pnpm self-update`), pipx, uv tool, .NET global tools, Cargo binaries, Homebrew, and user-defined `customTools`.

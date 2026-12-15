@@ -15,6 +15,7 @@
 
 <p align="center">
   <a href="https://deguenv.konexforge.com/"><img src="https://img.shields.io/badge/Website-deguenv.konexforge.com-00B4E6.svg" alt="Website" /></a>
+  <a href="https://www.npmjs.com/package/deguenv"><img src="https://img.shields.io/npm/v/deguenv?color=CB3837&logo=npm" alt="npm version" /></a>
   <a href="https://github.com/cmm-cmm/DeguEnv/releases/latest"><img src="https://img.shields.io/github/v/release/cmm-cmm/DeguEnv?color=22C55E" alt="Latest Release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-00B4E6.svg" alt="License: MIT" /></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.89%2B-FF8A3D.svg" alt="Rust 1.89+" /></a>
@@ -39,12 +40,27 @@ DeguEnv is built by [KonexForge](https://konexforge.com/).
 
 ## Installation & Quick Start
 
-### Prebuilt Binaries (Windows x64 & Linux x64)
+### npm / npx (Recommended)
+
+Install the prebuilt native binary via npm (no Rust toolchain required):
+
+```bash
+# Install globally
+npm install -g deguenv
+
+# Or run directly without installing
+npx deguenv --demo
+```
+
+npm automatically installs only the matching platform package (`@cmm_cmm/deguenv-win32-x64`, `@cmm_cmm/deguenv-linux-x64`, or `@cmm_cmm/deguenv-linux-arm64`).
+
+### Prebuilt Binaries (Windows x64 & Linux x64 / ARM64)
 
 Download the latest standalone archive with `SHA256SUMS` from [GitHub Releases](https://github.com/cmm-cmm/DeguEnv/releases/latest):
 
 - **Windows x64**: `deguenv-vX.Y.Z-windows-x86_64.zip`
 - **Linux x64**: `deguenv-vX.Y.Z-linux-x86_64.tar.gz`
+- **Linux ARM64**: `deguenv-vX.Y.Z-linux-aarch64.tar.gz`
 
 ### Build from Source / Cargo
 

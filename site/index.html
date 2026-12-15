@@ -75,8 +75,8 @@
       "url": "https://deguenv.konexforge.com/",
       "applicationCategory": "DeveloperApplication",
       "applicationSubCategory": "Development Environment Manager",
-      "operatingSystem": "Windows x64, Linux x64",
-      "softwareVersion": "0.2.0",
+      "operatingSystem": "Windows x64, Linux x64, Linux ARM64",
+      "softwareVersion": "0.2.1",
       "datePublished": "2026-12-15",
       "installUrl": "https://deguenv.konexforge.com/#install",
       "downloadUrl": "https://github.com/cmm-cmm/DeguEnv/releases/latest",
@@ -112,7 +112,7 @@
       "@type": "HowTo",
       "name": "How to install and run DeguEnv",
       "step": [
-        { "@type": "HowToStep", "name": "Download or install DeguEnv", "text": "Download the prebuilt Windows .zip or Linux .tar.gz archive from GitHub Releases, or install with Cargo: cargo install --git https://github.com/cmm-cmm/DeguEnv --locked" },
+        { "@type": "HowToStep", "name": "Download or install DeguEnv", "text": "Install via npm (npm install -g deguenv or npx deguenv --demo), download the prebuilt Windows .zip or Linux .tar.gz archive from GitHub Releases, or install with Cargo (cargo install --git https://github.com/cmm-cmm/DeguEnv --locked)." },
         { "@type": "HowToStep", "name": "Explore safely in demo mode", "text": "Run deguenv --demo to inspect every screen, theme, and update plan with zero changes to your machine." },
         { "@type": "HowToStep", "name": "Scan and update", "text": "Run deguenv to launch the interactive TUI, or deguenv --check --json and deguenv --doctor in CI scripts." }
       ]
@@ -124,9 +124,9 @@
         { "@type": "Question", "name": "What is DeguEnv?",
           "acceptedAnswer": { "@type": "Answer", "text": "DeguEnv is a free, open-source (MIT) Universal Development Environment Manager written in Rust. It discovers, diagnoses, and safely updates local runtimes, 14 AI coding CLIs, and global developer packages through an interactive terminal UI (TUI) and scriptable JSON CLI." } },
         { "@type": "Question", "name": "Which operating systems does DeguEnv support?",
-          "acceptedAnswer": { "@type": "Answer", "text": "DeguEnv is built for Windows x64 and Linux x64, running natively in Windows Terminal, PowerShell, conhost, and modern Linux terminals." } },
-        { "@type": "Question", "name": "Are npm and npx installation methods available yet?",
-          "acceptedAnswer": { "@type": "Answer", "text": "npm and npx packages are coming soon and are not published yet. Today you can download prebuilt Windows .zip / Linux .tar.gz archives from GitHub Releases or install via Cargo (cargo install --git https://github.com/cmm-cmm/DeguEnv --locked)." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "DeguEnv is built for Windows x64 (also Windows ARM64 via emulation) and Linux x64 / ARM64 (glibc), running natively in Windows Terminal, PowerShell, conhost, WSL, and modern Linux terminals." } },
+        { "@type": "Question", "name": "Can I install or run DeguEnv via npm and npx?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. Run npm install -g deguenv to install globally or npx deguenv --demo to try it immediately. npm downloads only the prebuilt binary package matching your platform (@cmm_cmm/deguenv-win32-x64, @cmm_cmm/deguenv-linux-x64, or @cmm_cmm/deguenv-linux-arm64)." } },
         { "@type": "Question", "name": "Which AI coding CLIs does DeguEnv manage?",
           "acceptedAnswer": { "@type": "Answer", "text": "DeguEnv tracks live upstream versions and updates 14 AI CLIs and local LLM runners: Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI (agy), Herdr, Gemini CLI, Qwen Code, OpenCode, Cline CLI, Amp CLI, Goose, Aider, Kiro CLI, and Ollama." } },
         { "@type": "Question", "name": "How does DeguEnv keep Windows npm global updates reliable?",
@@ -151,7 +151,7 @@
     <a class="brand-link" href="/" aria-label="DeguEnv home">
       <img src="/assets/mascot-128.png" width="30" height="30" alt="">
       <span class="brand-mark">Degu<b>Env</b></span>
-      <span class="ver-chip">v0.2.0</span>
+      <span class="ver-chip">v0.2.1</span>
     </a>
     <nav class="dock-nav" aria-label="Primary">
       <a href="#workbench">Workbench</a>
@@ -178,28 +178,28 @@
     <div class="container">
       <div class="hero-beacon">
         <span class="pulse-dot" aria-hidden="true"></span>
-        <span>v0.2.0 LIVE · Windows x64 &amp; Linux x64 · MIT Rust Binary</span>
+        <span>v0.2.1 LIVE · Windows x64 &amp; Linux x64 / ARM64 · MIT Rust Binary</span>
       </div>
       <h1>One tool. Every runtime.<br><em>Always up to date.</em></h1>
       <p class="hero-sub">A fast, zero-dependency Rust control plane for discovering, diagnosing, and safely updating local runtimes, 14 AI coding CLIs, C/C++ toolchains, and global package managers — interactively in your terminal or headlessly in JSON.</p>
 
       <div class="cmd-bar" aria-label="Quick command bar">
         <div class="cmd-modes" role="tablist">
-          <button type="button" class="cmd-mode" role="tab" aria-selected="true" data-cmd-key="cargo">Cargo</button>
-          <button type="button" class="cmd-mode" role="tab" aria-selected="false" data-cmd-key="demo">Demo TUI</button>
+          <button type="button" class="cmd-mode" role="tab" aria-selected="true" data-cmd-key="npm">npm</button>
+          <button type="button" class="cmd-mode" role="tab" aria-selected="false" data-cmd-key="npx">npx Demo</button>
+          <button type="button" class="cmd-mode" role="tab" aria-selected="false" data-cmd-key="cargo">Cargo</button>
           <button type="button" class="cmd-mode" role="tab" aria-selected="false" data-cmd-key="doctor">Project Doctor</button>
-          <button type="button" class="cmd-mode soon" role="tab" aria-selected="false" data-cmd-key="npm">npm · npx (Coming soon)</button>
         </div>
         <div class="cmd-stage">
           <span class="cmd-prompt" id="hero-cmd-prompt">&gt; </span>
-          <code id="hero-cmd-code">cargo install --git https://github.com/cmm-cmm/DeguEnv --locked</code>
+          <code id="hero-cmd-code">npm install -g deguenv</code>
           <span class="cmd-note" id="hero-cmd-note" hidden></span>
-          <button type="button" class="cmd-copy" id="hero-cmd-copy" data-copy-text="cargo install --git https://github.com/cmm-cmm/DeguEnv --locked">Copy</button>
+          <button type="button" class="cmd-copy" id="hero-cmd-copy" data-copy-text="npm install -g deguenv">Copy</button>
         </div>
       </div>
 
       <div class="hero-actions">
-        <a class="btn btn-primary" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Download v0.2.0</a>
+        <a class="btn btn-primary" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Download v0.2.1</a>
         <a class="btn btn-outline" href="#install">Install options</a>
         <a class="btn btn-outline" href="https://github.com/cmm-cmm/DeguEnv">GitHub Source</a>
       </div>
@@ -307,7 +307,7 @@
 <span class="tok-k">&gt;</span> deguenv --check --group "AI CLI" --json
 {
   <span class="tok-k">"tool"</span>: <span class="tok-s">"deguenv"</span>,
-  <span class="tok-k">"version"</span>: <span class="tok-s">"0.2.0"</span>,
+  <span class="tok-k">"version"</span>: <span class="tok-s">"0.2.1"</span>,
   <span class="tok-k">"platform"</span>: <span class="tok-s">"windows-x86_64"</span>,
   <span class="tok-k">"summary"</span>: { <span class="tok-k">"scanned"</span>: <span class="tok-n">14</span>, <span class="tok-k">"updatesAvailable"</span>: <span class="tok-n">3</span>, <span class="tok-k">"secretsRedacted"</span>: <span class="tok-ok">true</span> },
   <span class="tok-k">"items"</span>: [
@@ -499,35 +499,35 @@ Doctor result: 3 passed, 1 mismatch (exit code 1)</pre>
           <span class="sec-tag">03 // INSTALLATION</span>
           <h2>Standalone Rust binaries — pick your channel.</h2>
         </div>
-        <p>Built exclusively for <strong>Windows x64</strong> and <strong>Linux x64</strong>. Every GitHub Release includes reproducible <code>SHA256SUMS</code>.</p>
+        <p>Built for <strong>Windows x64</strong> and <strong>Linux x64 / ARM64</strong>. Install via <code>npm</code>/<code>npx</code> or download reproducible GitHub Release archives with <code>SHA256SUMS</code>.</p>
       </div>
 
       <div class="install-deck">
         <article class="inst-card featured">
           <div class="inst-head">
             <h3>Windows x64 (.zip)</h3>
-            <span class="badge-live">v0.2.0 Available</span>
+            <span class="badge-live">v0.2.1 Available</span>
           </div>
           <p>Native MSVC executable with embedded icon, Task Scheduler integration, UAC elevation fallback, and Portable PHP management.</p>
-          <div class="code-snippet"><pre>&gt; Expand-Archive deguenv-v0.2.0-windows-x86_64.zip -DestinationPath .\deguenv
+          <div class="code-snippet"><pre>&gt; Expand-Archive deguenv-v0.2.1-windows-x86_64.zip -DestinationPath .\deguenv
 &gt; .\deguenv\deguenv.exe --demo</pre></div>
           <div class="inst-actions">
             <a class="btn btn-primary" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Download Windows .zip</a>
-            <button type="button" class="cmd-copy" data-copy-text="Expand-Archive deguenv-v0.2.0-windows-x86_64.zip -DestinationPath .\deguenv">Copy</button>
+            <button type="button" class="cmd-copy" data-copy-text="Expand-Archive deguenv-v0.2.1-windows-x86_64.zip -DestinationPath .\deguenv">Copy</button>
           </div>
         </article>
 
         <article class="inst-card featured">
           <div class="inst-head">
             <h3>Linux x64 (.tar.gz)</h3>
-            <span class="badge-live">v0.2.0 Available</span>
+            <span class="badge-live">v0.2.1 Available</span>
           </div>
           <p>Native x86_64 binary for Ubuntu, Debian, Fedora, Arch, and WSL with XDG-compliant config storage (<code>$XDG_DATA_HOME/deguenv</code>).</p>
-          <div class="code-snippet"><pre>$ tar -xzf deguenv-v0.2.0-linux-x86_64.tar.gz
+          <div class="code-snippet"><pre>$ tar -xzf deguenv-v0.2.1-linux-x86_64.tar.gz
 $ ./deguenv --check</pre></div>
           <div class="inst-actions">
             <a class="btn btn-primary" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Download Linux .tar.gz</a>
-            <button type="button" class="cmd-copy" data-copy-text="tar -xzf deguenv-v0.2.0-linux-x86_64.tar.gz && ./deguenv --check">Copy</button>
+            <button type="button" class="cmd-copy" data-copy-text="tar -xzf deguenv-v0.2.1-linux-x86_64.tar.gz && ./deguenv --check">Copy</button>
           </div>
         </article>
 
@@ -544,15 +544,17 @@ $ deguenv --demo --color always</pre></div>
           </div>
         </article>
 
-        <article class="inst-card coming">
+        <article class="inst-card featured">
           <div class="inst-head">
             <h3>npm &amp; npx</h3>
-            <span class="badge-soon">Coming soon</span>
+            <span class="badge-live">v0.2.1 Available</span>
           </div>
-          <p>Zero-compile global install through <code>npm</code> and instant one-shot runs through <code>npx</code> are planned next.</p>
-          <div class="soon-panel">
-            <strong>Coming soon — intentionally left unpublished</strong>
-            No <code>npm</code> or <code>npx</code> package is live yet. Download a standalone archive from GitHub Releases or install via Cargo above.
+          <p>Zero-compile global install through <code>npm</code> or instant one-shot runs through <code>npx</code>. Automatically installs only your platform binary (Windows x64, Linux x64 / ARM64).</p>
+          <div class="code-snippet"><pre>$ npm install -g deguenv
+$ npx deguenv --demo</pre></div>
+          <div class="inst-actions">
+            <a class="btn btn-primary" href="https://www.npmjs.com/package/deguenv">View on npm</a>
+            <button type="button" class="cmd-copy" data-copy-text="npm install -g deguenv">Copy</button>
           </div>
         </article>
       </div>
@@ -624,11 +626,11 @@ $ deguenv --demo --color always</pre></div>
         </details>
         <details class="faq-item">
           <summary>Which operating systems does DeguEnv support?</summary>
-          <div class="faq-body">DeguEnv supports <strong>Windows x64</strong> and <strong>Linux x64</strong> natively across Windows Terminal, PowerShell, conhost, WSL, and modern Linux terminals.</div>
+          <div class="faq-body">DeguEnv supports <strong>Windows x64</strong> (including Windows ARM64 via emulation) and <strong>Linux x64 / ARM64 (glibc)</strong> natively across Windows Terminal, PowerShell, conhost, WSL, and modern Linux terminals.</div>
         </details>
         <details class="faq-item">
-          <summary>Are npm and npx installation methods available yet?</summary>
-          <div class="faq-body"><code>npm</code> and <code>npx</code> packages are <strong>coming soon</strong>. Today you can download prebuilt Windows <code>.zip</code> or Linux <code>.tar.gz</code> archives from GitHub Releases or install via Cargo.</div>
+          <summary>Can I install or run DeguEnv via npm and npx?</summary>
+          <div class="faq-body">Yes! Run <code>npm install -g deguenv</code> to install globally, or <code>npx deguenv --demo</code> for a zero-install preview. npm automatically fetches only the matching binary package for your OS and CPU.</div>
         </details>
         <details class="faq-item">
           <summary>Which AI coding CLIs does DeguEnv manage?</summary>
@@ -661,10 +663,10 @@ $ deguenv --demo --color always</pre></div>
         <img class="closing-mascot" src="/assets/mascot-128.png" width="96" height="96" alt="DeguEnv mascot">
         <div class="closing-copy">
           <h2>Ready to unify your dev environment?</h2>
-          <p>Download DeguEnv v0.2.0 for Windows x64 or Linux x64, or launch <code>deguenv --demo</code> first to explore every screen safely without touching a single package.</p>
+          <p>Download DeguEnv v0.2.1 for Windows x64 or Linux x64, or launch <code>deguenv --demo</code> first to explore every screen safely without touching a single package.</p>
         </div>
         <div class="closing-btns">
-          <a class="btn btn-primary" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Download v0.2.0</a>
+          <a class="btn btn-primary" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Download v0.2.1</a>
           <a class="btn btn-outline" href="https://github.com/cmm-cmm/DeguEnv">Star on GitHub</a>
         </div>
       </div>
@@ -675,9 +677,10 @@ $ deguenv --demo --color always</pre></div>
 <footer class="site-footer">
   <div class="container">
     <div class="footer-row">
-      <div><strong>DeguEnv v0.2.0</strong> · MIT License · Built by <a href="https://konexforge.com/">KonexForge</a></div>
+      <div><strong>DeguEnv v0.2.1</strong> · MIT License · Built by <a href="https://konexforge.com/">KonexForge</a></div>
       <nav class="footer-links" aria-label="Footer">
         <a href="https://github.com/cmm-cmm/DeguEnv">GitHub</a>
+        <a href="https://www.npmjs.com/package/deguenv">npm</a>
         <a href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Releases</a>
         <a href="https://github.com/cmm-cmm/DeguEnv/blob/main/CHANGELOG.md">Changelog</a>
         <a href="https://github.com/cmm-cmm/DeguEnv/blob/main/SECURITY.md">Security</a>

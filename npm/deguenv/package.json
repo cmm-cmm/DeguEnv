@@ -1,0 +1,48 @@
+{
+  "name": "deguenv",
+  "version": "0.0.0",
+  "description": "DeguEnv: Universal Development Environment Manager — interactive TUI and scriptable JSON CLI for discovering, diagnosing, and safely updating local runtimes, AI coding CLIs, and global packages.",
+  "keywords": [
+    "cli",
+    "tui",
+    "terminal",
+    "environment",
+    "runtime",
+    "updater",
+    "version-manager",
+    "developer-tools",
+    "ai-cli",
+    "doctor",
+    "rust",
+    "windows",
+    "linux"
+  ],
+  "homepage": "https://deguenv.konexforge.com/",
+  "bugs": "https://github.com/cmm-cmm/DeguEnv/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cmm-cmm/DeguEnv.git",
+    "directory": "npm/deguenv"
+  },
+  "license": "MIT",
+  "author": "KonexForge",
+  "bin": {
+    "deguenv": "bin/deguenv.js"
+  },
+  "files": [
+    "bin/deguenv.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "optionalDependencies": {
+    "@cmm_cmm/deguenv-linux-x64": "0.0.0",
+    "@cmm_cmm/deguenv-linux-arm64": "0.0.0",
+    "@cmm_cmm/deguenv-win32-x64": "0.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/launcher.test.js"
+  }
+}
