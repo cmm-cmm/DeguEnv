@@ -27,10 +27,11 @@ DeguEnv is built by [KonexForge](https://konexforge.com/).
 
 ## Highlights
 
-- **Fast local discovery**: Single-pass `PATH` indexing for O(1) executable lookups, direct filesystem discovery for global `npm` packages (`node_modules`) and Cargo binaries (`.crates2.json`), direct HTTP npm registry metadata queries (with automatic CLI fallback for authenticated or proxied scopes), and parallel inventory + version probing.
-- **Visual, responsive TUI**: Bilingual interface (English & Vietnamese), Dark / Light / Monochrome (`--color never`) themes styled with the official DeguEnv Brand Kit palette, crisp source and status icons, animated live scan progress, KPI metric cards, interactive plan preview with per-item toggles (`P`), live `PATH`/permission diagnostics (`Y`), interactive session history drill-down (`H`), and live worker scaling (`+/-`).
-- **Safe & recoverable updates**: Cross-process resource locking, durable transaction journals, automatic secret redaction (tokens, passwords, URL credentials, `npm_*` tokens), version pinning & rollback (`npm`, `pnpm`, `Cargo`, `.NET`, `PHP portable`, `customTools`), and guided/automated failure repair (`--fix`).
-- **Windows Portable PHP runtime adapter**: Pins your portable PHP runtime from `PATH`, downloads official Windows ZIP releases with SHA-256 verification, validates staged updates with your existing `php.ini` and extensions, activates atomically, and rolls back automatically if verification fails.
+- **Fast local discovery & instant startup**: Instant snapshot load (`last-scan.json`) while background scans stream progressive results, single-pass `PATH` indexing for O(1) executable lookups, direct filesystem discovery for global `npm` packages (`node_modules`) and Cargo binaries (`.crates2.json`), direct HTTP npm registry metadata queries (with automatic CLI fallback for authenticated or proxied scopes), and parallel inventory + version probing.
+- **Core runtime management**: Built-in adapters for **Rust (`rustup`)**, **Node.js (`volta`/`fnm`/`nvm`/WinGet/Scoop/Chocolatey)**, **Python (`uv`/`pyenv`/Scoop/Chocolatey)**, **Go**, **Bun**, **Deno** (with version pin & rollback), **Windows Portable PHP**, and **GitHub CLI (`gh`)**, plus `.deguenv.json` project runtime verification (`--doctor`).
+- **Visual, responsive TUI**: Bilingual interface (English & Vietnamese), Dark / Light / Monochrome (`--color never`) themes styled with the official DeguEnv Brand Kit palette, crisp source and status icons, persistent UI preferences (sort, filter, active group, catalog mode), animated live scan progress, KPI metric cards, interactive plan preview with per-item toggles (`P`), `MAJOR` safety confirmation modal on Update All (`A`), inline per-tool policy editing in Tool Details, save-selection-as-group (`Shift+G`), live `PATH`/permission diagnostics (`Y`), interactive session history drill-down (`H`), and live worker scaling (`+/-`).
+- **Safe & recoverable updates**: Cross-process resource locking, durable transaction journals, distinct `UpdateFailed` status for accurate retry (`T`), automatic secret redaction (tokens, passwords, URL credentials, `npm_*` tokens), version pinning & rollback (`npm`, `pnpm`, `Cargo`, `.NET`, `Deno`, `PHP portable`, `customTools`), and guided/automated failure repair (`--fix`).
+- **Windows-first polish**: Embedded Windows executable icon & product metadata (`deguenv.ico`), Windows Task Scheduler integration, desktop notifications, and atomic Windows Portable PHP runtime upgrades with SHA-256 verification and automatic rollback.
 
 ---
 
@@ -60,7 +61,8 @@ cargo install --path . --locked
 
 | Source | Tools & Runtimes |
 | --- | --- |
-| **Built-in / WinGet / Scoop / Chocolatey** | Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI, Herdr, Git, Lazygit |
+| **Core Runtimes** | Rust (`rustup`), Node.js (`volta`/`fnm`/`nvm`/WinGet/Scoop/Choco), Python (`uv`/`pyenv`/Scoop/Choco), Go, Bun, Deno |
+| **Built-in / WinGet / Scoop / Chocolatey** | Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI, Herdr, Git, Lazygit, GitHub CLI (`gh`) |
 | **npm & pnpm** | Global packages, including `npm` and `pnpm self-update` |
 | **pipx & uv** | Installed Python CLI applications (`pipx`, `uv tool`) |
 | **.NET, Cargo & Homebrew** | `.NET` global tools, `Cargo` binaries, `Homebrew` formulae and casks |
@@ -76,13 +78,13 @@ Run `deguenv` in any interactive terminal:
 - **Navigation (`F1–F5` or mouse click)**: `☰ Tools`, `⚡ Jobs`, `◷ History`, `⚙ Settings`, `✦ About`.
 - **Browse, Search & Filter**:
   - `↑/↓` or `J/K` to navigate, `Space` to toggle selection, `Ctrl+A` to select all eligible tools in the active filter.
-  - `/` to search (supports `←/→`, `Ctrl+U`, `Ctrl+W`), `V` to cycle status filters (`All / Updates / Running / Attention / Selected`), `O` to sort (`Group / Status / Name A–Z / Source / Priority`), `g` to switch configured groups, `Z` to toggle the full supported catalog.
+  - `/` to search (supports `←/→`, `Ctrl+U`, `Ctrl+W`), `V` to cycle status filters (`All / Updates / Running / Attention / Selected`), `O` to sort (`Group / Status / Name A–Z / Source / Priority`), `g` to switch configured groups (including `"Runtimes"`, `"AI CLI"`, `"Git tools"`, `"npm"`), `Shift+G` to save checked tools as a new group, `Z` to toggle the full supported catalog.
 - **Updates & Maintenance**:
-  - `U` updates the focused tool, `N` updates selected tools, `A` updates all eligible tools in the active group, `P` opens an interactive execution plan where you can toggle individual items on/off before running.
+  - `U` updates the focused tool, `N` updates selected tools, `A` updates all eligible tools in the active group (with a safety confirmation modal whenever a `MAJOR` upgrade is included), `P` opens an interactive execution plan where you can toggle individual items on/off before running.
   - `B` resumes unfinished jobs from the latest run, `T` retries failed/cancelled jobs, `E` reviews automated repairs, `X` reviews rollbacks, `Y` runs live diagnostics (`PATH` shadowing, versions, directory write permissions).
-  - `I` / `Enter` opens Tool Details (Overview, Commands, Environment, Journal with `R` recovery for interrupted transactions, and `PHP Runtime` for portable PHP).
+  - `I` / `Enter` opens Tool Details (Overview with inline policy keys `M` same-major, `L` update level, `N` ignore latest, `+/-` priority; Commands; Environment; Journal with `R` recovery for interrupted transactions; and `PHP Runtime` for portable PHP).
   - `W` opens Workers & Queue (`Enter` jumps to the active tool's log, `Space` pauses/resumes, `+/-` scales live workers `1–16`, `C` stops the run).
-  - `H` opens History (`Enter` inspects per-tool results in a session), `D` opens the live log viewer, `S` opens Settings (language, theme, providers, default update level, log retention, cache, timeouts), `?` shows keyboard shortcuts, and `Q` quits.
+  - `H` opens History (`Enter` inspects per-tool results in a session), `D` opens the live log viewer, `S` opens Settings (with unsaved-changes guard on `Esc`), `?` shows keyboard shortcuts, and `Q` quits.
 
 ---
 
@@ -102,6 +104,10 @@ deguenv --update-all --yes --dry-run
 deguenv --yes --no-tui --workers 6
 deguenv --group "AI CLI" --same-major --yes
 deguenv --update-all --yes
+
+# Project environment doctor (checks `.deguenv.json` in current or parent directory)
+deguenv --doctor
+deguenv --doctor --json
 
 # History, diagnostics, repair, rollback, recovery, and redacted reports
 deguenv --history --json
@@ -141,6 +147,22 @@ Use [deguenv.config.example.json](deguenv.config.example.json) as a starting poi
   }
 }
 ```
+
+### Project Environment Manifest (`.deguenv.json`)
+
+Place a `.deguenv.json` file at the root of any project to enforce required runtime versions across your team:
+
+```json
+{
+  "runtimes": {
+    "rust": ">=1.89.0",
+    "node": ">=20.0.0",
+    "python": ">=3.12.0"
+  }
+}
+```
+
+Run `deguenv --doctor` (or `deguenv --doctor --json` in CI) to verify installed runtimes against the manifest. Returns exit code `0` when all requirements pass and `1` if any runtime is missing or out of range.
 
 ### Windows Task Scheduler & Notifications
 

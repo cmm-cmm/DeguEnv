@@ -1,0 +1,237 @@
+use super::{Inventory, expand_php_path};
+use crate::{inventory::Package, process::find, state::hash};
+use serde_json::Value;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    env, fs,
+    path::{Path, PathBuf},
+};
+
+pub(super) fn fast_npm_inventory() -> Option<Inventory> {
+    let mut rc_lines = Vec::new();
+    let mut rc_sources = Vec::new();
+    if let Some(home) = env::var_os("USERPROFILE").or_else(|| env::var_os("HOME")) {
+        let user_rc = PathBuf::from(home).join(".npmrc");
+        if let Ok(content) = fs::read_to_string(&user_rc) {
+            rc_sources.push(content.clone());
+            rc_lines.extend(content.lines().map(str::to_owned));
+        }
+    }
+    if let Ok(cwd) = env::current_dir() {
+        let cwd_rc = cwd.join(".npmrc");
+        if let Ok(content) = fs::read_to_string(&cwd_rc) {
+            rc_sources.push(content.clone());
+            rc_lines.extend(content.lines().map(str::to_owned));
+        }
+    }
+    let mut rc_prefix: Option<PathBuf> = None;
+    let mut registry = String::from("https://registry.npmjs.org");
+    let mut scoped_registries = BTreeSet::new();
+    let mut has_auth = false;
+    let mut has_proxy = false;
+    for raw in &rc_lines {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let key = key.trim();
+        let value = value.trim().trim_matches('"').trim_matches('\'');
+        let lower = key.to_ascii_lowercase();
+        if lower.contains("_auth") || lower.contains("authtoken") {
+            has_auth = true;
+        } else if lower == "proxy" || lower == "https-proxy" {
+            if !value.is_empty() {
+                has_proxy = true;
+            }
+        } else if lower == "prefix" && !value.is_empty() {
+            rc_prefix = Some(PathBuf::from(expand_php_path(value)));
+        } else if lower == "registry" && !value.is_empty() {
+            registry = value.trim_end_matches('/').to_owned();
+        } else if let Some(scope) = lower.strip_suffix(":registry") {
+            scoped_registries.insert(scope.to_owned());
+        }
+    }
+    for (k, v) in env::vars() {
+        let lower = k.to_ascii_lowercase();
+        if let Some(rest) = lower.strip_prefix("npm_config_") {
+            if rest.contains("auth") {
+                has_auth = true;
+            } else if matches!(rest, "proxy" | "https_proxy" | "https-proxy") && !v.is_empty() {
+                has_proxy = true;
+            } else if rest == "registry" && !v.is_empty() {
+                registry = v.trim_end_matches('/').to_owned();
+            } else if rest == "prefix" && !v.is_empty() {
+                rc_prefix = Some(PathBuf::from(v));
+            }
+        }
+    }
+    let npm_exe_dir = find("npm").and_then(|p| p.parent().map(Path::to_path_buf));
+    let mut prefix_candidates: Vec<PathBuf> = Vec::new();
+    if let Some(p) = rc_prefix {
+        prefix_candidates.push(p);
+    }
+    #[cfg(windows)]
+    if let Some(appdata) = env::var_os("APPDATA") {
+        prefix_candidates.push(PathBuf::from(appdata).join("npm"));
+    }
+    if let Some(dir) = &npm_exe_dir {
+        prefix_candidates.push(dir.clone());
+        #[cfg(not(windows))]
+        if let Some(parent) = dir.parent() {
+            prefix_candidates.push(parent.to_path_buf());
+        }
+    }
+    let prefix = prefix_candidates.into_iter().find(|candidate| {
+        let root = if cfg!(windows) {
+            candidate.join("node_modules")
+        } else {
+            candidate.join("lib/node_modules")
+        };
+        candidate.is_absolute() && root.is_dir()
+    })?;
+    let root = if cfg!(windows) {
+        prefix.join("node_modules")
+    } else {
+        prefix.join("lib/node_modules")
+    };
+    let mut packages = read_npm_root(&root)?;
+    if !packages.iter().any(|pkg| pkg.name == "npm")
+        && let Some(dir) = &npm_exe_dir
+    {
+        let bundled = if cfg!(windows) {
+            dir.join("node_modules").join("npm")
+        } else {
+            dir.parent()
+                .map(|p| p.join("lib/node_modules/npm"))
+                .unwrap_or_default()
+        };
+        if let Some(pkg) = read_npm_package(&bundled) {
+            packages.push(pkg);
+        }
+    }
+    let public_registry =
+        (!has_proxy && registry.starts_with("https://") && !registry.contains('@'))
+            .then_some(registry.clone());
+    let cwd = env::current_dir().ok()?;
+    let registry_scope = hash(format!(
+        "npm\n{}\n{}\n{}",
+        cwd.display(),
+        registry,
+        rc_sources.join("\n")
+    ));
+    Some(Inventory {
+        manager: "npm".into(),
+        packages,
+        prefix: Some(prefix),
+        registry_scope,
+        public_registry,
+        has_auth,
+        scoped_registries,
+        winget: BTreeMap::new(),
+    })
+}
+
+pub(super) fn read_npm_root(root: &Path) -> Option<Vec<Package>> {
+    let mut packages = Vec::new();
+    let entries = fs::read_dir(root).ok()?;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        if name.starts_with('@') && path.is_dir() {
+            if let Ok(scoped) = fs::read_dir(&path) {
+                for sub in scoped.flatten() {
+                    if let Some(pkg) = read_npm_package(&sub.path()) {
+                        packages.push(pkg);
+                    }
+                }
+            }
+        } else if let Some(pkg) = read_npm_package(&path) {
+            packages.push(pkg);
+        }
+    }
+    Some(packages)
+}
+
+pub(super) fn read_npm_package(folder: &Path) -> Option<Package> {
+    let manifest_path = folder.join("package.json");
+    let text = fs::read_to_string(&manifest_path).ok()?;
+    let value: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    let name = value.get("name")?.as_str()?.to_owned();
+    let version = value.get("version")?.as_str()?.to_owned();
+    let private = value.get("private").and_then(Value::as_bool) == Some(true);
+    let local = fs::symlink_metadata(folder).is_ok_and(|meta| meta.is_symlink());
+    let executable = match value.get("bin") {
+        Some(Value::String(_)) => Some(name.rsplit('/').next().unwrap_or(&name).to_owned()),
+        Some(Value::Object(map)) => map.keys().next().cloned(),
+        _ => None,
+    };
+    Some(Package {
+        name,
+        version,
+        executable,
+        local,
+        private,
+        formula: false,
+        managed: false,
+        latest: None,
+    })
+}
+
+pub(super) fn fast_cargo_inventory() -> Option<Inventory> {
+    let cargo_home = env::var_os("CARGO_HOME").map(PathBuf::from).or_else(|| {
+        env::var_os("USERPROFILE")
+            .or_else(|| env::var_os("HOME"))
+            .map(|home| PathBuf::from(home).join(".cargo"))
+    })?;
+    let crates2 = cargo_home.join(".crates2.json");
+    let packages = parse_crates2(&crates2)?;
+    Some(Inventory {
+        manager: "cargo".into(),
+        packages,
+        ..Inventory::default()
+    })
+}
+
+pub(super) fn parse_crates2(path: &Path) -> Option<Vec<Package>> {
+    let text = fs::read_to_string(path).ok()?;
+    let value: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    let installs = value.get("installs")?.as_object()?;
+    let mut packages = Vec::with_capacity(installs.len());
+    for (spec, meta) in installs {
+        let mut parts = spec.splitn(3, ' ');
+        let Some(name) = parts.next() else { continue };
+        let Some(version) = parts.next() else {
+            continue;
+        };
+        let source = parts
+            .next()
+            .unwrap_or("")
+            .trim()
+            .trim_start_matches('(')
+            .trim_end_matches(')');
+        let managed = !source.starts_with("registry+");
+        let executable = meta
+            .get("bins")
+            .and_then(Value::as_array)
+            .and_then(|arr| arr.first())
+            .and_then(Value::as_str)
+            .map(|bin| bin.trim_end_matches(".exe").to_owned());
+        packages.push(Package {
+            name: name.to_owned(),
+            version: version.to_owned(),
+            executable,
+            local: false,
+            private: false,
+            formula: false,
+            managed,
+            latest: None,
+        });
+    }
+    Some(packages)
+}

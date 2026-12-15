@@ -32,6 +32,9 @@ tempfile = "3"
 ureq = { version = "3", features = ["json"] }
 zip = { version = "4.6", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
 [profile.release]
 lto = "thin"
 strip = true

@@ -1034,3 +1034,110 @@ fn probe_writable(dir: &Path) -> bool {
         .tempfile_in(dir)
         .is_ok()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Probe, Status};
+
+    fn sample_npm_tool(id: &str, name: &str, current: &str, latest: &str) -> Tool {
+        let mut tool = Tool::new(id, name, "NPM", "npm");
+        tool.current = current.into();
+        tool.latest = latest.into();
+        tool.target = Some(latest.into());
+        tool.status = Status::Outdated;
+        tool.update = Some(cmd(&["npm", "install", "-g", &format!("{name}@latest")]));
+        tool.pin = Some(cmd(&[
+            "npm",
+            "install",
+            "-g",
+            &format!("{name}@{{version}}"),
+        ]));
+        tool.verify = Some(Probe::Package {
+            manager: "npm".into(),
+            name: name.into(),
+        });
+        tool
+    }
+
+    #[test]
+    fn version_change_classifies_bumps_correctly() {
+        assert_eq!(version_change("1.2.3", Some("2.0.0")), "major");
+        assert_eq!(version_change("1.2.3", Some("1.3.0")), "minor");
+        assert_eq!(version_change("1.2.3", Some("1.2.4")), "patch");
+        assert_eq!(version_change("1.2.3", Some("1.2.0")), "downgrade");
+        assert_eq!(version_change("1.2.3", Some("1.2.3")), "same");
+        assert_eq!(version_change("1.2.3", None), "unknown");
+    }
+
+    #[test]
+    fn repair_maps_known_errors_and_resume_plans_unfinished_items() {
+        let ts = sample_npm_tool("npm:typescript", "typescript", "5.8.0", "5.9.0");
+        let fp = source(&ts);
+        let failed_tx = Transaction {
+            id: "tx-1".into(),
+            tool_id: ts.id.clone(),
+            manager: "npm".into(),
+            resource: "npm".into(),
+            source: fp.clone(),
+            action: "update".into(),
+            before: "5.8.0".into(),
+            target: Some("5.9.0".into()),
+            after: None,
+            status: Outcome::Failed,
+            step: "update".into(),
+            error: Some("npm error code EINTEGRITY checksum mismatch".into()),
+            started_at: now(),
+            finished_at: Some(now()),
+            php: None,
+        };
+        let repairs = repair(
+            std::slice::from_ref(&ts),
+            std::slice::from_ref(&failed_tx),
+            "all",
+        )
+        .unwrap();
+        assert_eq!(repairs.len(), 1);
+        let plan_item = repairs[0].plan.as_ref().unwrap();
+        assert_eq!(plan_item.action, Action::Fix);
+        assert_eq!(plan_item.repair, vec![cmd(&["npm", "cache", "verify"])]);
+
+        // Resume plan picks up failed tool from latest session
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store {
+            data: dir.path().join("data"),
+            shared: dir.path().join("shared"),
+            logs: dir.path().join("logs"),
+        };
+        store.transaction(&failed_tx).unwrap();
+        store
+            .save(&Session {
+                id: "s1".into(),
+                kind: "tui".into(),
+                started_at: now(),
+                finished_at: Some(now()),
+                status: Outcome::Failed,
+                dry_run: false,
+                demo: false,
+                log_dir: String::new(),
+                tools: vec![failed_tx],
+            })
+            .unwrap();
+        let resumed = resume_plan(&store, std::slice::from_ref(&ts)).unwrap();
+        assert_eq!(resumed.len(), 1);
+        assert_eq!(resumed[0].tool.id, "npm:typescript");
+
+        // Diagnose produces writable check & findings
+        let cancel = AtomicBool::new(false);
+        let mut tool = ts;
+        tool.path = Some(dir.path().join("ts.cmd"));
+        let report = diagnose_tool(
+            &tool,
+            &Config::default(),
+            &dir.path().join("cfg.json"),
+            &cancel,
+        );
+        assert_eq!(report.directory_writable, Some(true));
+        assert!(report.findings.iter().any(|f| f.severity == "info"));
+    }
+}

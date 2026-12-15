@@ -200,6 +200,77 @@ impl Store {
             &(fetched_at, value),
         );
     }
+
+    pub fn load_preferences(&self) -> UiPreferences {
+        read_json(&self.data.join("preferences.json")).unwrap_or_default()
+    }
+
+    pub fn save_preferences(&self, prefs: &UiPreferences) {
+        let _ = write_json_fast(&self.data.join("preferences.json"), prefs);
+    }
+
+    pub fn load_snapshot(&self) -> Option<Vec<crate::model::Tool>> {
+        let entries: Vec<SnapshotTool> = read_json(&self.data.join("last-scan.json")).ok()?;
+        Some(entries.into_iter().map(SnapshotTool::into_tool).collect())
+    }
+
+    pub fn save_snapshot(&self, tools: &[crate::model::Tool]) {
+        let entries: Vec<SnapshotTool> = tools.iter().map(SnapshotTool::from_tool).collect();
+        let _ = write_json_fast(&self.data.join("last-scan.json"), &entries);
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct UiPreferences {
+    pub sort: String,
+    pub filter: String,
+    pub active_group: Option<String>,
+    pub all_supported: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SnapshotTool {
+    id: String,
+    name: String,
+    group: String,
+    current: String,
+    latest: String,
+    manager: String,
+    detail: String,
+    status: crate::model::Status,
+    target: Option<String>,
+    priority: u8,
+}
+
+impl SnapshotTool {
+    fn from_tool(tool: &crate::model::Tool) -> Self {
+        Self {
+            id: tool.id.clone(),
+            name: tool.name.clone(),
+            group: tool.group.clone(),
+            current: tool.current.clone(),
+            latest: tool.latest.clone(),
+            manager: tool.manager.clone(),
+            detail: tool.detail.clone(),
+            status: tool.status,
+            target: tool.target.clone(),
+            priority: tool.priority,
+        }
+    }
+
+    fn into_tool(self) -> crate::model::Tool {
+        let mut tool = crate::model::Tool::new(&self.id, &self.name, &self.group, &self.manager);
+        tool.current = self.current;
+        tool.latest = self.latest;
+        tool.detail = self.detail;
+        tool.status = self.status;
+        tool.target = self.target;
+        tool.priority = self.priority;
+        tool.metadata_stale = true;
+        tool
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -470,5 +541,31 @@ mod tests {
         Log::prune(&store.logs, 365, 1, &log.id);
         assert!(!old.exists());
         assert!(log.directory.exists());
+
+        // Preferences & snapshot round-trip
+        let prefs = UiPreferences {
+            sort: "status".into(),
+            filter: "updates".into(),
+            active_group: Some("Runtimes".into()),
+            all_supported: true,
+        };
+        store.save_preferences(&prefs);
+        assert_eq!(store.load_preferences(), prefs);
+
+        let mut tool = crate::model::Tool::new("rust", "Rust", "RUNTIME", "rustup");
+        tool.current = "1.89.0".into();
+        tool.latest = "1.90.0".into();
+        tool.status = crate::model::Status::Outdated;
+        store.save_snapshot(&[tool]);
+        let restored = store.load_snapshot().unwrap();
+        assert_eq!(restored.len(), 1);
+        assert_eq!(restored[0].id, "rust");
+        assert!(restored[0].metadata_stale);
+        assert!(!restored[0].eligible());
+
+        // Corrupted JSON file in history/ must not crash history()
+        fs::create_dir_all(store.data.join("history")).unwrap();
+        fs::write(store.data.join("history/corrupt.json"), "{ not valid json").unwrap();
+        assert!(store.history().unwrap().is_empty());
     }
 }

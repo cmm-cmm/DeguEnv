@@ -230,6 +230,10 @@ impl Default for Config {
                 ][..],
             ),
             ("Git tools", &["git", "lazygit", "gh"][..]),
+            (
+                "Runtimes",
+                &["rust", "node", "python", "go", "php", "bun", "deno"][..],
+            ),
             ("npm", &["npm:*", "pnpm:*"][..]),
         ];
         Self {
@@ -421,7 +425,7 @@ fn valid_arg(arg: &str) -> bool {
     !arg.contains(['\0', '\r', '\n'])
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Status {
     Current,
@@ -431,6 +435,7 @@ pub enum Status {
     Missing,
     Unavailable,
     CheckFailed,
+    UpdateFailed,
     Held,
 }
 
@@ -444,6 +449,7 @@ impl Status {
             Self::Missing => "MISSING",
             Self::Unavailable => "UNAVAILABLE",
             Self::CheckFailed => "CHECK LATER",
+            Self::UpdateFailed => "UPDATE FAIL",
             Self::Held => "HELD",
         }
     }
@@ -516,7 +522,10 @@ impl Tool {
     pub fn eligible(&self) -> bool {
         self.update.is_some()
             && self.verify.is_some()
-            && matches!(self.status, Status::Outdated | Status::Ready)
+            && matches!(
+                self.status,
+                Status::Outdated | Status::Ready | Status::UpdateFailed
+            )
     }
 
     pub fn apply_policy(&mut self, policy: &Policy, versions: Vec<String>) {
@@ -585,7 +594,7 @@ impl Policy {
 }
 
 static VERSION: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\bv?(\d+(?:\.\d+)+(?:-[A-Za-z0-9.-]+)?(?:\+[A-Za-z0-9.-]+)?)").unwrap()
+    Regex::new(r"\b(?:v|go)?(\d+(?:\.\d+)+(?:-[A-Za-z0-9.-]+)?(?:\+[A-Za-z0-9.-]+)?)").unwrap()
 });
 
 pub fn version(text: &str) -> Option<String> {
@@ -640,4 +649,162 @@ pub fn pin(template: &[String], version: &str) -> Result<Command> {
         .iter()
         .map(|arg| arg.replace("{version}", version))
         .collect())
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ProjectEnv {
+    pub runtimes: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DoctorCheck {
+    pub id: String,
+    pub required: String,
+    pub installed: Option<String>,
+    pub satisfied: bool,
+    pub detail: String,
+}
+
+impl ProjectEnv {
+    pub fn load_from(dir: &Path) -> Result<Option<(PathBuf, Self)>> {
+        let path = dir.join(".deguenv.json");
+        let content = match fs::read_to_string(&path) {
+            Ok(content) => content,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(err) => return Err(err).with_context(|| format!("Đọc {}", path.display())),
+        };
+        let env: Self = serde_json::from_str(content.trim_start_matches('\u{feff}'))
+            .with_context(|| format!("Phân tích {}", path.display()))?;
+        Ok(Some((path, env)))
+    }
+
+    pub fn evaluate(&self, tools: &[Tool]) -> Vec<DoctorCheck> {
+        self.runtimes
+            .iter()
+            .map(|(id, required)| {
+                let tool = tools
+                    .iter()
+                    .find(|t| t.id.eq_ignore_ascii_case(id) && t.status != Status::Missing);
+                let Some(tool) = tool else {
+                    return DoctorCheck {
+                        id: id.clone(),
+                        required: required.clone(),
+                        installed: None,
+                        satisfied: false,
+                        detail: "Runtime chưa được cài đặt hoặc không có trong PATH.".into(),
+                    };
+                };
+                let installed = tool.current.clone();
+                let satisfied = matches_requirement(&installed, required);
+                let detail = if satisfied {
+                    format!("Đạt yêu cầu ({installed} thỏa {required}).")
+                } else {
+                    format!("Không đạt yêu cầu: đang cài {installed}, cần {required}.")
+                };
+                DoctorCheck {
+                    id: id.clone(),
+                    required: required.clone(),
+                    installed: Some(installed),
+                    satisfied,
+                    detail,
+                }
+            })
+            .collect()
+    }
+}
+
+pub fn matches_requirement(installed: &str, range_str: &str) -> bool {
+    let Some(ver) = semver_version(installed) else {
+        return installed == range_str;
+    };
+    let Ok(range) = node_semver::Range::parse(range_str) else {
+        return compare(installed, range_str) == Some(Ordering::Equal);
+    };
+    node_semver::Version::parse(ver.to_string()).is_ok_and(|v| range.satisfies(&v))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn policy_enforces_patch_minor_range_ignored_and_pin_requirement() {
+        let mut tool = Tool::new("npm:typescript", "typescript", "NPM", "npm");
+        tool.current = "5.8.1".into();
+        tool.latest = "6.0.0".into();
+        tool.status = Status::Outdated;
+        tool.update = Some(cmd(&["npm", "install", "-g", "typescript@latest"]));
+        tool.pin = Some(cmd(&["npm", "install", "-g", "typescript@{version}"]));
+        tool.verify = Some(Probe::Package {
+            manager: "npm".into(),
+            name: "typescript".into(),
+        });
+
+        let policy = Policy {
+            same_major: Some(true),
+            same_minor: false,
+            level: Some(Level::Minor),
+            range: Some(">=5.8.0 <5.10.0".into()),
+            ignored_versions: vec!["5.9.2".into()],
+            priority: 7,
+        };
+        tool.apply_policy(
+            &policy,
+            vec![
+                "5.8.2".into(),
+                "5.9.1".into(),
+                "5.9.2".into(),
+                "6.0.0".into(),
+            ],
+        );
+        assert_eq!(tool.status, Status::Outdated);
+        assert_eq!(tool.target.as_deref(), Some("5.9.1"));
+        assert_eq!(tool.priority, 7);
+
+        // Without pin support, restricted policy must hold the tool
+        tool.pin = None;
+        tool.apply_policy(&policy, vec!["5.9.1".into()]);
+        assert_eq!(tool.status, Status::Held);
+        assert!(!tool.eligible());
+    }
+
+    #[test]
+    fn update_failed_stays_eligible_and_project_doctor_checks_ranges() {
+        let mut node = Tool::new("node", "Node.js", "RUNTIME", "volta");
+        node.current = "22.14.0".into();
+        node.status = Status::UpdateFailed;
+        node.update = Some(cmd(&["volta", "install", "node@lts"]));
+        node.verify = Some(Probe::Command(cmd(&["node", "--version"])));
+        assert!(node.eligible());
+
+        let mut rust = Tool::new("rust", "Rust", "RUNTIME", "rustup");
+        rust.current = "1.88.0".into();
+        rust.status = Status::Current;
+
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join(".deguenv.json"),
+            r#"{"runtimes":{"node":">=20.0.0","rust":">=1.89.0","go":">=1.24.0"}}"#,
+        )
+        .unwrap();
+        let (_, env) = ProjectEnv::load_from(dir.path()).unwrap().unwrap();
+        let checks = env.evaluate(&[node, rust]);
+        assert!(checks.iter().find(|c| c.id == "node").unwrap().satisfied);
+        assert!(!checks.iter().find(|c| c.id == "rust").unwrap().satisfied);
+        let go = checks.iter().find(|c| c.id == "go").unwrap();
+        assert!(!go.satisfied);
+        assert!(go.installed.is_none());
+
+        assert_eq!(
+            version("go version go1.24.2 windows/amd64").as_deref(),
+            Some("1.24.2")
+        );
+        assert_eq!(version("v22.15.0").as_deref(), Some("22.15.0"));
+        assert_eq!(
+            version("git version 2.49.0.windows.1").as_deref(),
+            Some("2.49.0.1")
+        );
+    }
 }

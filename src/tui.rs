@@ -6,9 +6,9 @@ use crate::{
     App,
     discovery::ScanResult,
     engine::{self, DiagnosticReport, Engine, PlanItem, Progress},
-    model::{Language, Php, Status, Tool, UiSettings},
+    model::{Config, Language, Level, Php, Status, Tool, UiSettings},
     process::redact,
-    state::{Log, Outcome, Session, Transaction},
+    state::{Log, Outcome, Session, Transaction, UiPreferences, write_json},
 };
 use anyhow::Result;
 use crossbeam_channel::{Receiver, Sender, bounded};
@@ -40,6 +40,7 @@ use std::{
 enum Message {
     Scan(Result<(ScanResult, Log, Option<Php>)>),
     ScanProgress(String),
+    ScanPartial(Vec<Tool>),
     Log(Log),
     Done(Result<Session>),
     Progress(Progress),
@@ -75,6 +76,9 @@ enum Panel {
         tool_id: String,
         tool_name: String,
         report: Option<Box<DiagnosticReport>>,
+    },
+    SaveGroup {
+        name: String,
     },
     Logs,
     Help,
@@ -149,6 +153,26 @@ impl Filter {
         }
     }
 
+    fn key_name(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Updates => "updates",
+            Self::Running => "running",
+            Self::Issues => "issues",
+            Self::Selected => "selected",
+        }
+    }
+
+    fn from_key(key: &str) -> Self {
+        match key {
+            "updates" => Self::Updates,
+            "running" => Self::Running,
+            "issues" => Self::Issues,
+            "selected" => Self::Selected,
+            _ => Self::All,
+        }
+    }
+
     fn label(self, language: Language) -> &'static str {
         match self {
             Self::All => language.text("Tất cả", "All"),
@@ -178,6 +202,26 @@ impl SortOrder {
             Self::Name => Self::Source,
             Self::Source => Self::Priority,
             Self::Priority => Self::Default,
+        }
+    }
+
+    fn key_name(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Status => "status",
+            Self::Name => "name",
+            Self::Source => "source",
+            Self::Priority => "priority",
+        }
+    }
+
+    fn from_key(key: &str) -> Self {
+        match key {
+            "status" => Self::Status,
+            "name" => Self::Name,
+            "source" => Self::Source,
+            "priority" => Self::Priority,
+            _ => Self::Default,
         }
     }
 
@@ -339,6 +383,8 @@ struct Dashboard {
     status: String,
     exiting: bool,
     settings: Option<Draft>,
+    settings_esc_armed: bool,
+    from_snapshot: bool,
     tick: usize,
     monochrome: bool,
     dirty: bool,
@@ -409,16 +455,27 @@ impl Dashboard {
 
     fn new(app: App, cancel: Arc<AtomicBool>, sender: Sender<Message>) -> Self {
         let workers = app.config.workers.clamp(1, 16);
-        let active_group = app.args.group.clone();
+        let prefs = app.store.load_preferences();
+        let active_group = app.args.group.clone().or_else(|| {
+            prefs
+                .active_group
+                .filter(|name| app.config.groups.contains_key(name))
+        });
+        let all_supported = app.args.all_supported || prefs.all_supported;
+        let filter = Filter::from_key(&prefs.filter);
+        let sort = SortOrder::from_key(&prefs.sort);
+        let snapshot = app.store.load_snapshot();
+        let from_snapshot = snapshot.as_ref().is_some_and(|list| !list.is_empty());
+        let tools = snapshot.unwrap_or_default();
         let monochrome = app.args.color == ColorMode::Never;
-        Self {
-            all_supported: app.args.all_supported,
+        let mut ui = Self {
+            all_supported,
             app,
-            tools: Vec::new(),
+            tools,
             selected: BTreeSet::new(),
             cursor: TableState::default(),
-            filter: Filter::All,
-            sort: SortOrder::Default,
+            filter,
+            sort,
             active_group,
             query: String::new(),
             query_cursor: 0,
@@ -449,10 +506,25 @@ impl Dashboard {
             status: String::new(),
             exiting: false,
             settings: None,
+            settings_esc_armed: false,
+            from_snapshot,
             tick: 0,
             monochrome,
             dirty: true,
+        };
+        if !ui.tools.is_empty() {
+            ui.reset_cursor(None);
         }
+        ui
+    }
+
+    fn persist_prefs(&self) {
+        self.app.store.save_preferences(&UiPreferences {
+            sort: self.sort.key_name().into(),
+            filter: self.filter.key_name().into(),
+            active_group: self.active_group.clone(),
+            all_supported: self.all_supported,
+        });
     }
 
     fn busy(&self) -> bool {
@@ -572,10 +644,15 @@ impl Dashboard {
                 let progress_cb = |msg: &str| {
                     let _ = progress_sender.try_send(Message::ScanProgress(msg.to_owned()));
                 };
+                let partial_sender = sender.clone();
+                let partial_cb = |batch: &[Tool]| {
+                    let _ = partial_sender.try_send(Message::ScanPartial(batch.to_vec()));
+                };
                 let mut scanner = app.scanner(&log, &cancel);
                 scanner.refresh = refresh;
                 scanner.all_supported = supported;
                 scanner.on_progress = Some(&progress_cb);
+                scanner.on_partial = Some(&partial_cb);
                 let mut result = scanner.scan()?;
                 if let Some(error) = pin_warning {
                     result.warnings.push(redact(&format!("PHP: {error:#}")));
@@ -748,6 +825,12 @@ impl Dashboard {
                 self.scan_stage = stage.clone();
                 self.status = stage;
             }
+            Message::ScanPartial(batch) => {
+                if self.tools.is_empty() && !batch.is_empty() {
+                    self.tools = batch;
+                    self.reset_cursor(None);
+                }
+            }
             Message::Log(log) => self.log_dir = Some(log.directory),
             Message::Progress(event) => self.progress(event),
             Message::Diagnose(id, report) => {
@@ -822,6 +905,8 @@ impl Dashboard {
                         for warning in warnings {
                             self.log("scan", "warning", &warning);
                         }
+                        self.from_snapshot = false;
+                        self.app.store.save_snapshot(&result.tools);
                         self.tools = result.tools;
                         match self.app.store.ignored_selection() {
                             Ok(ignored) => {
@@ -883,7 +968,7 @@ impl Dashboard {
                                         self.selected.remove(&tool.id);
                                     }
                                     Outcome::Failed => {
-                                        tool.status = Status::CheckFailed;
+                                        tool.status = Status::UpdateFailed;
                                         tool.detail = entry.error.unwrap_or_default();
                                         self.selected.remove(&tool.id);
                                     }
@@ -995,6 +1080,7 @@ impl Dashboard {
                 .and_then(|idx| groups.get(idx + 1).cloned()),
         };
         self.reset_cursor(None);
+        self.persist_prefs();
         let label = self
             .active_group
             .as_deref()
@@ -1012,7 +1098,7 @@ impl Dashboard {
                 .any(|job| job.id == tool.id && job.outcome.is_none()),
             Filter::Issues => matches!(
                 tool.status,
-                Status::CheckFailed | Status::Held | Status::Unavailable
+                Status::CheckFailed | Status::UpdateFailed | Status::Held | Status::Unavailable
             ),
             Filter::Selected => self.selected.contains(&tool.id),
         }
@@ -1157,6 +1243,7 @@ impl Dashboard {
 
     fn show(&mut self, panel: Panel) {
         self.settings = matches!(panel, Panel::Settings).then(|| Draft::new(&self.app.config));
+        self.settings_esc_armed = false;
         let is_info = matches!(panel, Panel::Info);
         self.panel = Some(panel);
         self.tab = 0;
@@ -1248,12 +1335,29 @@ impl Dashboard {
     fn action(&mut self, action: Action) -> Result<()> {
         match action {
             Action::Update => self.start(engine::plan(self.focused().cloned())?),
-            Action::All => self.start(engine::plan(
-                self.tools
-                    .iter()
-                    .filter(|tool| self.in_group(tool))
-                    .cloned(),
-            )?),
+            Action::All => {
+                let items = engine::plan(
+                    self.tools
+                        .iter()
+                        .filter(|tool| self.in_group(tool))
+                        .cloned(),
+                )?;
+                if items.iter().any(|item| item.change == "major") {
+                    self.show_review(
+                        self.text("Xác nhận nâng cấp MAJOR", "Confirm MAJOR updates"),
+                        vec![
+                            self.text(
+                                "! Kế hoạch chứa bản nâng MAJOR có thể thay đổi tương thích. Kiểm tra và bấm Enter để chạy.",
+                                "! Plan includes MAJOR version upgrades. Review items and press Enter to execute.",
+                            )
+                            .into(),
+                        ],
+                        items,
+                    );
+                } else {
+                    self.start(items);
+                }
+            }
             Action::Selected => self.start(engine::plan(
                 self.tools
                     .iter()
@@ -1325,6 +1429,30 @@ impl Dashboard {
             }
             return Ok(());
         }
+        if let Some(Panel::SaveGroup { name }) = &mut self.panel {
+            match code {
+                KeyCode::Esc => {
+                    self.panel = None;
+                }
+                KeyCode::Enter => {
+                    let trimmed = name.trim().to_owned();
+                    self.panel = None;
+                    if !trimmed.is_empty() {
+                        self.save_selection_group(trimmed);
+                    }
+                }
+                KeyCode::Backspace => {
+                    name.pop();
+                }
+                KeyCode::Char(ch)
+                    if !modifiers.contains(KeyModifiers::CONTROL) && name.len() < 40 =>
+                {
+                    name.push(ch);
+                }
+                _ => {}
+            }
+            return Ok(());
+        }
         if matches!(code, KeyCode::Char('q' | 'Q')) {
             return self.action(Action::Exit);
         }
@@ -1346,10 +1474,27 @@ impl Dashboard {
                 self.scroll = *cursor;
                 return Ok(());
             }
+            if matches!(self.panel, Some(Panel::Settings))
+                && let Some(draft) = &mut self.settings
+                && draft.dirty()
+                && !self.settings_esc_armed
+            {
+                let lang = draft.current.ui.language;
+                draft.feedback = Some(
+                    lang.text(
+                        "! Chưa lưu thay đổi — nhấn S để lưu hoặc Esc lần nữa để bỏ qua.",
+                        "! Unsaved changes — press S to save, or Esc again to discard.",
+                    )
+                    .into(),
+                );
+                self.settings_esc_armed = true;
+                return Ok(());
+            }
             if self.panel.take().is_some() {
                 self.diagnose_cancel.store(true, Ordering::Relaxed);
                 self.diagnosing = false;
                 self.settings = None;
+                self.settings_esc_armed = false;
                 return Ok(());
             }
             if self.task.is_some() {
@@ -1374,6 +1519,7 @@ impl Dashboard {
                 _ => None,
             };
             if let Some(edit) = edit {
+                self.settings_esc_armed = false;
                 self.edit_settings(edit);
             }
             return Ok(());
@@ -1430,18 +1576,34 @@ impl Dashboard {
             KeyCode::Char('v' | 'V') => {
                 self.filter = self.filter.next();
                 self.reset_cursor(None);
+                self.persist_prefs();
             }
             KeyCode::Char('o' | 'O') => {
                 let focus_id = self.focused().map(|tool| tool.id.clone());
                 self.sort = self.sort.next();
                 self.reset_cursor(focus_id.as_deref());
+                self.persist_prefs();
                 self.status = format!(
                     "{}: {}",
                     self.text("Sắp xếp", "Sort"),
                     self.sort.label(self.appearance().language)
                 );
             }
-            KeyCode::Char('g' | 'G') => self.cycle_group(),
+            KeyCode::Char('g') => self.cycle_group(),
+            KeyCode::Char('G') if self.task.is_none() => {
+                if self.selected.is_empty() {
+                    self.status = self
+                        .text(
+                            "Chọn ít nhất 1 công cụ (Space) trước khi lưu nhóm.",
+                            "Select at least one tool (Space) before saving a group.",
+                        )
+                        .into();
+                } else {
+                    self.show(Panel::SaveGroup {
+                        name: String::new(),
+                    });
+                }
+            }
             KeyCode::Char('+' | '=') => self.adjust_workers(1),
             KeyCode::Char('-') => self.adjust_workers(-1),
             KeyCode::Char('f' | 'F') => {
@@ -1475,6 +1637,7 @@ impl Dashboard {
             KeyCode::Char('R') => self.action(Action::Refresh)?,
             KeyCode::Char('z' | 'Z') if self.task.is_none() => {
                 self.all_supported = !self.all_supported;
+                self.persist_prefs();
                 self.scan(false);
             }
             KeyCode::Char('x' | 'X') if self.task.is_none() => self.rollback(),
@@ -1688,6 +1851,31 @@ impl Dashboard {
             {
                 self.recover_focused();
             }
+            KeyCode::Char('m' | 'M')
+                if matches!(self.panel, Some(Panel::Info)) && self.task.is_none() =>
+            {
+                self.mutate_focused_policy(PolicyAction::ToggleSameMajor);
+            }
+            KeyCode::Char('l' | 'L')
+                if matches!(self.panel, Some(Panel::Info)) && self.task.is_none() =>
+            {
+                self.mutate_focused_policy(PolicyAction::CycleLevel);
+            }
+            KeyCode::Char('n' | 'N')
+                if matches!(self.panel, Some(Panel::Info)) && self.task.is_none() =>
+            {
+                self.mutate_focused_policy(PolicyAction::ToggleIgnoreLatest);
+            }
+            KeyCode::Char('p' | 'P' | '+' | '=')
+                if matches!(self.panel, Some(Panel::Info)) && self.task.is_none() =>
+            {
+                self.mutate_focused_policy(PolicyAction::BumpPriority(1));
+            }
+            KeyCode::Char('-')
+                if matches!(self.panel, Some(Panel::Info)) && self.task.is_none() =>
+            {
+                self.mutate_focused_policy(PolicyAction::BumpPriority(-1));
+            }
             _ => {}
         }
     }
@@ -1724,12 +1912,14 @@ impl Dashboard {
             {
                 self.filter = *filter;
                 self.reset_cursor(None);
+                self.persist_prefs();
                 return Ok(());
             }
             if !self.hits.sort.is_empty() && self.hits.sort.contains(position) {
                 let focus_id = self.focused().map(|tool| tool.id.clone());
                 self.sort = self.sort.next();
                 self.reset_cursor(focus_id.as_deref());
+                self.persist_prefs();
                 return Ok(());
             }
             if !self.hits.group.is_empty() && self.hits.group.contains(position) {
@@ -1741,6 +1931,7 @@ impl Dashboard {
                 && self.task.is_none()
             {
                 self.all_supported = !self.all_supported;
+                self.persist_prefs();
                 self.scan(false);
                 return Ok(());
             }
@@ -1988,6 +2179,102 @@ impl Dashboard {
                 .into();
         }
     }
+
+    fn save_selection_group(&mut self, name: String) {
+        let ids: Vec<String> = self.selected.iter().cloned().collect();
+        if ids.is_empty() {
+            return;
+        }
+        self.app.config.groups.insert(name.clone(), ids.clone());
+        if !self.app.args.demo {
+            let result = (|| -> Result<()> {
+                let lock = format!("config:{}", crate::php::path_key(&self.app.config_file));
+                let _guard = self.app.store.lock(&lock)?;
+                let mut stored =
+                    Config::load(&self.app.config_file, self.app.args.config.is_some())?;
+                stored.groups.insert(name.clone(), ids);
+                stored.validate()?;
+                write_json(&self.app.config_file, &stored)
+            })();
+            if let Err(error) = result {
+                self.status = redact(&format!("{error:#}"));
+                return;
+            }
+        }
+        self.active_group = Some(name.clone());
+        self.persist_prefs();
+        self.reset_cursor(None);
+        self.status = format!("{} '{name}'", self.text("Đã lưu nhóm", "Saved group"));
+    }
+
+    fn mutate_focused_policy(&mut self, action: PolicyAction) {
+        let Some(tool) = self.focused().cloned() else {
+            return;
+        };
+        let entry = self.app.config.policies.entry(tool.id.clone()).or_default();
+        match action {
+            PolicyAction::ToggleSameMajor => {
+                let current = entry.same_major.unwrap_or(self.app.config.same_major);
+                entry.same_major = Some(!current);
+            }
+            PolicyAction::CycleLevel => {
+                entry.level = match entry.level {
+                    None => Some(Level::Patch),
+                    Some(Level::Patch) => Some(Level::Minor),
+                    Some(Level::Minor) => Some(Level::Major),
+                    Some(Level::Major) => None,
+                };
+            }
+            PolicyAction::ToggleIgnoreLatest => {
+                if tool.latest != crate::model::UNKNOWN {
+                    if let Some(pos) = entry
+                        .ignored_versions
+                        .iter()
+                        .position(|v| v == &tool.latest)
+                    {
+                        entry.ignored_versions.remove(pos);
+                    } else {
+                        entry.ignored_versions.push(tool.latest.clone());
+                    }
+                }
+            }
+            PolicyAction::BumpPriority(delta) => {
+                entry.priority = entry.priority.saturating_add_signed(delta).min(9);
+            }
+        }
+        let updated_policy = entry.clone();
+        if let Some(target_tool) = self.tools.iter_mut().find(|t| t.id == tool.id) {
+            target_tool.priority = updated_policy.priority;
+        }
+        if !self.app.args.demo {
+            let result = (|| -> Result<()> {
+                let lock = format!("config:{}", crate::php::path_key(&self.app.config_file));
+                let _guard = self.app.store.lock(&lock)?;
+                let mut stored =
+                    Config::load(&self.app.config_file, self.app.args.config.is_some())?;
+                stored.policies.insert(tool.id.clone(), updated_policy);
+                stored.validate()?;
+                write_json(&self.app.config_file, &stored)
+            })();
+            if let Err(error) = result {
+                self.status = redact(&format!("{error:#}"));
+                return;
+            }
+        }
+        self.status = self
+            .text(
+                "Đã lưu policy công cụ. Nhấn R khi cần quét lại theo policy mới.",
+                "Saved tool policy. Press R to rescan if constraints changed.",
+            )
+            .into();
+    }
+}
+
+enum PolicyAction {
+    ToggleSameMajor,
+    CycleLevel,
+    ToggleIgnoreLatest,
+    BumpPriority(i8),
 }
 
 fn char_to_byte_idx(text: &str, char_idx: usize) -> usize {
@@ -1999,13 +2286,14 @@ fn char_to_byte_idx(text: &str, char_idx: usize) -> usize {
 fn status_rank(status: Status) -> u8 {
     match status {
         Status::Outdated => 0,
-        Status::CheckFailed => 1,
-        Status::Ready => 2,
-        Status::Held => 3,
-        Status::Current => 4,
-        Status::Managed => 5,
-        Status::Unavailable => 6,
-        Status::Missing => 7,
+        Status::UpdateFailed => 1,
+        Status::CheckFailed => 2,
+        Status::Ready => 3,
+        Status::Held => 4,
+        Status::Current => 5,
+        Status::Managed => 6,
+        Status::Unavailable => 7,
+        Status::Missing => 8,
     }
 }
 

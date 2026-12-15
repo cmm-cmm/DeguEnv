@@ -115,6 +115,9 @@ struct Args {
     /// Chẩn đoán phiên bản, nguồn cài và các executable trong PATH
     #[arg(long, value_name = "ID")]
     diagnose: Option<String>,
+    /// Kiểm tra yêu cầu runtime của dự án trong .deguenv.json
+    #[arg(long)]
+    doctor: bool,
     /// Hiện nhật ký tác vụ
     #[arg(long)]
     transactions: bool,
@@ -221,6 +224,7 @@ impl App {
             all_supported: self.args.all_supported,
             demo: self.args.demo,
             on_progress: None,
+            on_partial: None,
         }
     }
 
@@ -321,6 +325,7 @@ impl Args {
             self.rollback.is_some(),
             self.fix.is_some(),
             self.diagnose.is_some(),
+            self.doctor,
             self.transactions,
             self.recover.is_some(),
             self.configure_php.is_some(),
@@ -360,6 +365,7 @@ impl Args {
             && self.rollback.is_none()
             && self.fix.is_none()
             && self.diagnose.is_none()
+            && !self.doctor
             && self.recover.is_none()
             && self.export.is_none()
             && self.report.is_none()
@@ -486,6 +492,44 @@ fn run(mut app: App, cancel: Arc<AtomicBool>) -> Result<u8> {
                 println!("Không có tác vụ bị gián đoạn.");
             }
         })?;
+    } else if args.doctor {
+        let cwd = env::current_dir()?;
+        let loaded = model::ProjectEnv::load_from(&cwd)?;
+        let (path, checks) = match loaded {
+            Some((path, env)) => (Some(path), env.evaluate(&scan.tools)),
+            None => (None, Vec::new()),
+        };
+        let all_ok = checks.iter().all(|c| c.satisfied);
+        app.output(
+            &json!({
+                "file": path,
+                "ok": all_ok,
+                "checks": checks,
+            }),
+            || {
+                if let Some(file) = &path {
+                    println!("Project manifest: {}", file.display());
+                    for check in &checks {
+                        let mark = if check.satisfied { "✔" } else { "✖" };
+                        println!(
+                            "{mark} {:<10} required {:<14} installed {:<12} {}",
+                            check.id,
+                            check.required,
+                            check.installed.as_deref().unwrap_or("—"),
+                            check.detail
+                        );
+                    }
+                    if checks.is_empty() {
+                        println!("Không có yêu cầu runtime nào trong manifest.");
+                    }
+                } else {
+                    println!("Không tìm thấy file .deguenv.json trong thư mục hiện tại.");
+                }
+            },
+        )?;
+        if !all_ok {
+            return Ok(1);
+        }
     } else if let Some(id) = &args.diagnose {
         let tool = scan
             .tools

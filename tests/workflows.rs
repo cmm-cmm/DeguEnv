@@ -149,3 +149,42 @@ fn custom_update_verifies_and_rolls_back_using_windows_scripts() {
     assert_eq!(journal[0]["action"], "rollback");
     assert_eq!(journal[1]["action"], "update");
 }
+
+#[test]
+fn doctor_evaluates_project_runtime_requirements_in_demo_mode() {
+    let work = tempfile::tempdir().unwrap();
+    let path = work.path();
+    std::fs::write(
+        path.join(".deguenv.json"),
+        r#"{"runtimes":{"rust":">=1.89.0","node":">=20.0.0"}}"#,
+    )
+    .unwrap();
+    let report = json_output(path, &["--demo", "--doctor", "--json"]);
+    assert_eq!(report["ok"], true);
+    assert_eq!(report["checks"].as_array().unwrap().len(), 2);
+
+    // Unsatisfied requirement returns exit code 1
+    std::fs::write(
+        path.join(".deguenv.json"),
+        r#"{"runtimes":{"rust":">=99.0.0"}}"#,
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_deguenv"))
+        .current_dir(path)
+        .env("PATH", path)
+        .env("LOCALAPPDATA", path.join("local"))
+        .env("XDG_DATA_HOME", path.join("local"))
+        .args([
+            "--data-dir",
+            "data",
+            "--no-tui",
+            "--demo",
+            "--doctor",
+            "--json",
+        ])
+        .output()
+        .expect("launch deguenv --doctor");
+    assert_eq!(output.status.code(), Some(1));
+    let parsed: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(parsed["ok"], false);
+}
