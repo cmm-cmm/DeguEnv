@@ -1,58 +1,67 @@
 <!doctype html>
-<html lang="vi" class="no-js">
+<html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DeguEnv — Trình quản lý môi trường phát triển toàn diện cho Windows &amp; Linux</title>
-<meta name="description" content="DeguEnv là công cụ TUI &amp; CLI mã nguồn mở viết bằng Rust giúp quét, chẩn đoán và cập nhật an toàn runtime (Rust, Node.js, Python, Go, C/C++, Java, .NET, PHP, Composer), 14 AI coding CLI và gói toàn cục trên Windows và Linux.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DeguEnv — Trình quản lý môi trường phát triển đa năng cho Windows &amp; Linux</title>
+<meta name="description" content="Một công cụ. Mọi runtime. Luôn cập nhật. Phần mềm mã nguồn mở bằng Rust giúp quét, chẩn đoán và cập nhật an toàn runtime, 14 AI coding CLI và gói toàn cục qua TUI song ngữ và CLI JSON trên Windows x64 &amp; Linux x64.">
+<meta name="keywords" content="DeguEnv, quản lý môi trường phát triển, cập nhật runtime, Rust TUI, cập nhật AI CLI, Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI, Herdr, Node.js, Python, Go, GCC, Clang, Docker CLI, Project Doctor, Windows, Linux, KonexForge">
+<meta name="author" content="KonexForge">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<meta name="theme-color" content="#060911">
 <link rel="canonical" href="https://deguenv.konexforge.com/vi/">
 <link rel="alternate" hreflang="en" href="https://deguenv.konexforge.com/">
 <link rel="alternate" hreflang="vi" href="https://deguenv.konexforge.com/vi/">
 <link rel="alternate" hreflang="x-default" href="https://deguenv.konexforge.com/">
-<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
-<meta name="author" content="KonexForge">
-<meta name="theme-color" content="#0a0c10" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f4f7fb" media="(prefers-color-scheme: light)">
-
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/mascot-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/assets/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="DeguEnv">
-<meta property="og:title" content="DeguEnv — Trình quản lý môi trường phát triển toàn diện">
-<meta property="og:description" content="Một công cụ. Mọi runtime. Luôn cập nhật. Quét, chẩn đoán và cập nhật an toàn runtime, AI CLI và công cụ dòng lệnh trên Windows và Linux.">
+<meta property="og:title" content="DeguEnv — Trình quản lý môi trường phát triển đa năng">
+<meta property="og:description" content="Một công cụ. Mọi runtime. Luôn cập nhật. Quét, chẩn đoán và cập nhật an toàn runtime, 14 AI coding CLI và trình quản lý gói trên Windows &amp; Linux.">
 <meta property="og:url" content="https://deguenv.konexforge.com/vi/">
+<meta property="og:locale" content="vi_VN">
+<meta property="og:locale:alternate" content="en_US">
 <meta property="og:image" content="https://deguenv.konexforge.com/assets/og-image.png">
 <meta property="og:image:width" content="1600">
 <meta property="og:image:height" content="500">
-<meta property="og:image:alt" content="DeguEnv — Universal Development Environment Manager. Một công cụ. Mọi runtime. Luôn cập nhật.">
-<meta property="og:locale" content="vi_VN">
-<meta property="og:locale:alternate" content="en_US">
+<meta property="og:image:alt" content="DeguEnv — Trình quản lý môi trường phát triển đa năng của KonexForge">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="DeguEnv — Trình quản lý môi trường phát triển toàn diện">
-<meta name="twitter:description" content="Một công cụ. Mọi runtime. Luôn cập nhật. Công cụ Rust TUI &amp; CLI nhanh, an toàn cho Windows và Linux.">
+<meta name="twitter:title" content="DeguEnv — Trình quản lý môi trường phát triển đa năng">
+<meta name="twitter:description" content="Một công cụ. Mọi runtime. Luôn cập nhật. Ứng dụng Rust TUI &amp; CLI siêu nhanh cho Windows x64 và Linux x64.">
 <meta name="twitter:image" content="https://deguenv.konexforge.com/assets/og-image.png">
-
-<link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="icon" type="image/png" sizes="32x32" href="/assets/mascot-32.png">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="manifest" href="/site.webmanifest">
-<link rel="alternate" type="text/plain" title="Tóm tắt cho trợ lý AI" href="/llms.txt">
-<link rel="stylesheet" href="/assets/site.css?v=1">
-<script src="/assets/site.js?v=1" defer></script>
-
+<link rel="stylesheet" href="/assets/site.css">
+<script src="/assets/site.js" defer></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@graph": [
-    { "@type": "Organization", "@id": "https://konexforge.com/#organization", "name": "KonexForge", "url": "https://konexforge.com/" },
     {
-      "@type": "WebSite", "@id": "https://deguenv.konexforge.com/#site",
-      "url": "https://deguenv.konexforge.com/", "name": "DeguEnv",
-      "inLanguage": ["en", "vi"], "publisher": { "@id": "https://konexforge.com/#organization" }
+      "@type": "Organization",
+      "@id": "https://konexforge.com/#organization",
+      "name": "KonexForge",
+      "url": "https://konexforge.com/",
+      "sameAs": ["https://github.com/cmm-cmm/DeguEnv"]
     },
     {
-      "@type": "WebPage", "@id": "https://deguenv.konexforge.com/vi/#page",
-      "url": "https://deguenv.konexforge.com/vi/", "inLanguage": "vi",
-      "name": "DeguEnv — Trình quản lý môi trường phát triển toàn diện cho Windows & Linux",
-      "datePublished": "2026-12-15", "dateModified": "2026-12-15",
+      "@type": "WebSite",
+      "@id": "https://deguenv.konexforge.com/#site",
+      "name": "DeguEnv",
+      "url": "https://deguenv.konexforge.com/",
+      "inLanguage": ["vi", "en"],
+      "publisher": { "@id": "https://konexforge.com/#organization" }
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://deguenv.konexforge.com/vi/#page",
+      "url": "https://deguenv.konexforge.com/vi/",
+      "name": "DeguEnv — Trình quản lý môi trường phát triển đa năng",
+      "inLanguage": "vi",
+      "datePublished": "2026-12-15",
+      "dateModified": "2026-12-15",
       "isPartOf": { "@id": "https://deguenv.konexforge.com/#site" },
       "about": { "@id": "https://deguenv.konexforge.com/#app" },
       "primaryImageOfPage": "https://deguenv.konexforge.com/assets/og-image.png"
@@ -70,6 +79,7 @@
       "softwareVersion": "0.2.0",
       "datePublished": "2026-12-15",
       "installUrl": "https://deguenv.konexforge.com/vi/#install",
+      "downloadUrl": "https://github.com/cmm-cmm/DeguEnv/releases/latest",
       "license": "https://opensource.org/licenses/MIT",
       "isAccessibleForFree": true,
       "inLanguage": ["vi", "en"],
@@ -86,11 +96,11 @@
         { "@type": "Question", "name": "DeguEnv hỗ trợ hệ điều hành nào?",
           "acceptedAnswer": { "@type": "Answer", "text": "DeguEnv hỗ trợ Windows x64 và Linux x64, chạy mượt trên Windows Terminal, PowerShell, conhost và các terminal Linux hiện đại." } },
         { "@type": "Question", "name": "Có thể cài DeguEnv bằng npm hoặc npx chưa?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Gói npm và npx hiện đang được chuẩn bị và sẽ sắp có. Hiện tại bạn có thể cài trực tiếp qua Cargo (cargo install --git https://github.com/cmm-cmm/DeguEnv --locked) hoặc biên dịch từ mã nguồn trên GitHub." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "Gói npm và npx hiện đang được chuẩn bị và sẽ sắp có. Hiện tại bạn có thể tải bản dựng sẵn Windows .zip / Linux .tar.gz từ GitHub Releases hoặc cài qua Cargo (cargo install --git https://github.com/cmm-cmm/DeguEnv --locked)." } },
         { "@type": "Question", "name": "DeguEnv hỗ trợ những công cụ AI CLI nào?",
           "acceptedAnswer": { "@type": "Answer", "text": "DeguEnv theo dõi phiên bản thực tế và hỗ trợ cập nhật cho 14 AI CLI & Local LLM: Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI (agy), Herdr, Gemini CLI, Qwen Code, OpenCode, Cline CLI, Amp CLI, Goose, Aider, Kiro CLI và Ollama." } },
         { "@type": "Question", "name": "DeguEnv xử lý lỗi cập nhật npm trên Windows như thế nào?",
-          "acceptedAnswer": { "@type": "Answer", "text": "DeguEnv gọi trực tiếp node.exe với npm-cli.js (bỏ qua cmd.exe), cô lập thư mục chạy khỏi .npmrc cục bộ, tự dọn thư mục tạm trước và sau khi lỗi, dùng npm đi kèm Node khi tự cập nhật npm, và không bao giờ nâng quyền Admin vào thư mục npm của người dùng để tránh hỏng lệnh npm thủ công." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "DeguEnv gọi trực tiếp node.exe với npm-cli.js (bỏ qua cmd.exe), cô lập thư mục chạy khỏi .npmrc cục bộ, tự dọn thư mục tạm trước và sau khi lỗi, và không bao giờ nâng quyền Admin vào thư mục npm của người dùng để tránh hỏng lệnh npm thủ công." } },
         { "@type": "Question", "name": "Khi công cụ hệ thống thiếu quyền ghi trên Windows (như Composer) thì sao?",
           "acceptedAnswer": { "@type": "Answer", "text": "Khi gặp lỗi Permission denied ở thư mục hệ thống như C:\\ProgramData, DeguEnv tự động mở hộp thoại UAC chính thức của Windows để bạn xác nhận nâng quyền Administrator, thu đủ log và xác minh lại phiên bản mới." } },
         { "@type": "Question", "name": "Tính năng Project Environment Doctor (deguenv --doctor) dùng để làm gì?",
@@ -104,484 +114,548 @@
 </script>
 </head>
 <body>
-<a class="skip" href="#main">Chuyển tới nội dung</a>
+<a class="skip-link" href="#main">Chuyển tới nội dung</a>
 
-<header class="top">
-  <div class="wrap">
-    <a class="brand" href="/vi/" aria-label="Trang chủ DeguEnv">
-      <img src="/assets/mascot-128.png" width="34" height="34" alt="">
-      <span>Degu<b>Env</b></span>
-      <span class="ver">v0.2.0</span>
+<div class="dock-wrap">
+  <header class="dock">
+    <a class="brand-link" href="/vi/" aria-label="Trang chủ DeguEnv">
+      <img src="/assets/mascot-128.png" width="30" height="30" alt="">
+      <span class="brand-mark">Degu<b>Env</b></span>
+      <span class="ver-chip">v0.2.0</span>
     </a>
-    <nav class="nav" aria-label="Điều hướng chính">
-      <a href="#install">Cài đặt</a>
+    <nav class="dock-nav" aria-label="Điều hướng chính">
+      <a href="#workbench">Bàn điều khiển</a>
       <a href="#ecosystems">Hệ sinh thái</a>
-      <a href="#start">Bắt đầu</a>
-      <a href="#features">Tính năng</a>
+      <a href="#architecture">Cơ chế lõi</a>
+      <a href="#install">Cài đặt</a>
       <a href="#keys">Phím tắt</a>
       <a href="#faq">Hỏi đáp</a>
-      <a class="gh" href="https://github.com/cmm-cmm/DeguEnv">GitHub</a>
     </nav>
-    <div class="lang" aria-label="Ngôn ngữ">
-      <a href="/" hreflang="en" lang="en">EN</a>
-      <a href="/vi/" hreflang="vi" lang="vi" aria-current="true">VI</a>
+    <div class="dock-tools">
+      <button type="button" class="icon-btn" id="site-theme-toggle" aria-label="Chuyển sang giao diện sáng">☀</button>
+      <div class="lang-pill" aria-label="Ngôn ngữ">
+        <a href="/" hreflang="en" lang="en">EN</a>
+        <a href="/vi/" hreflang="vi" lang="vi" aria-current="true">VI</a>
+      </div>
+      <a class="dock-cta" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Tải về</a>
     </div>
-  </div>
-</header>
+  </header>
+</div>
 
 <main id="main">
-<section class="hero" aria-labelledby="hero-title">
-  <div class="wrap">
-    <div>
-      <span class="chip"><i aria-hidden="true"></i>Miễn phí · Mã nguồn mở · Windows &amp; Linux x64</span>
-      <h1 id="hero-title">Một công cụ. Mọi <em>runtime.</em> Luôn cập nhật.</h1>
-      <p class="lead"><strong>DeguEnv</strong> là trình quản lý môi trường phát triển mã nguồn mở viết bằng Rust. Quét, chẩn đoán và cập nhật an toàn các runtime, 14 AI coding CLI và gói toàn cục qua giao diện terminal TUI trực quan hoặc CLI xuất JSON.</p>
-      <div class="cmd" aria-label="Cài DeguEnv bằng Cargo">
-        <pre><span class="p">&gt; </span>cargo install --git https://github.com/cmm-cmm/DeguEnv --locked</pre>
+  <!-- ================= HERO & BÀN ĐIỀU KHIỂN TƯƠNG TÁC ================= -->
+  <section class="hero">
+    <div class="container">
+      <div class="hero-beacon">
+        <span class="pulse-dot" aria-hidden="true"></span>
+        <span>v0.2.0 PHÁT HÀNH · Windows x64 &amp; Linux x64 · Rust MIT</span>
       </div>
-      <div class="cta">
-        <a class="btn btn-primary" href="#install">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>
-          <span>Cài đặt DeguEnv<small>Windows &amp; Linux · Cargo / Mã nguồn</small></span>
-        </a>
-        <a class="btn btn-ghost" href="https://github.com/cmm-cmm/DeguEnv">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 7l-5 5 5 5M15.5 7l5 5-5 5M13.5 5l-3 14"/></svg>
-          Mã nguồn GitHub
-        </a>
-      </div>
-      <div class="checks">
-        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Giấy phép MIT</span>
-        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>5 bộ giao diện TUI</span>
-        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Không phụ thuộc Node.js</span>
-        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Tiếng Việt &amp; English</span>
-      </div>
-    </div>
+      <h1>Một công cụ. Mọi runtime.<br><em>Luôn cập nhật.</em></h1>
+      <p class="hero-sub">Trung tâm điều khiển môi trường lập trình bằng Rust không phụ thuộc runtime ngoài — quét, chẩn đoán và cập nhật an toàn mọi ngôn ngữ, 14 AI coding CLI, chuỗi công cụ C/C++ và gói toàn cục qua TUI song ngữ hoặc CLI xuất JSON.</p>
 
-    <div class="hero-art">
-      <img class="mascot" src="/assets/mascot-128.png" width="84" height="84" alt="Linh vật DeguEnv">
-      <div class="tui-shell" data-tui-shell data-tui-theme="obsidian" aria-label="Bản xem trước giao diện TUI DeguEnv">
-        <div class="term-bar" aria-hidden="true"><i></i><i></i><i></i><span>deguenv — Universal Development Environment Manager</span></div>
-        <div class="tui-body">
-          <div class="tui-nav">
-            <div class="tui-tabs">
-              <span class="on"><b>▪</b> Công cụ F1</span>
-              <span>W Tác vụ</span>
-              <span>H Lịch sử</span>
-              <span>S Cài đặt</span>
-              <span>F5 Giới thiệu</span>
+      <div class="cmd-bar" aria-label="Thanh lệnh nhanh">
+        <div class="cmd-modes" role="tablist">
+          <button type="button" class="cmd-mode" role="tab" aria-selected="true" data-cmd-key="cargo">Cargo</button>
+          <button type="button" class="cmd-mode" role="tab" aria-selected="false" data-cmd-key="demo">Chạy thử Demo</button>
+          <button type="button" class="cmd-mode" role="tab" aria-selected="false" data-cmd-key="doctor">Project Doctor</button>
+          <button type="button" class="cmd-mode soon" role="tab" aria-selected="false" data-cmd-key="npm">npm · npx (Sắp có)</button>
+        </div>
+        <div class="cmd-stage">
+          <span class="cmd-prompt" id="hero-cmd-prompt">&gt; </span>
+          <code id="hero-cmd-code">cargo install --git https://github.com/cmm-cmm/DeguEnv --locked</code>
+          <span class="cmd-note" id="hero-cmd-note" hidden></span>
+          <button type="button" class="cmd-copy" id="hero-cmd-copy" data-copy-text="cargo install --git https://github.com/cmm-cmm/DeguEnv --locked">Sao chép</button>
+        </div>
+      </div>
+
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Tải bản v0.2.0</a>
+        <a class="btn btn-outline" href="#install">Cách cài đặt</a>
+        <a class="btn btn-outline" href="https://github.com/cmm-cmm/DeguEnv">Mã nguồn GitHub</a>
+      </div>
+
+      <!-- Bàn điều khiển tương tác toàn chiều rộng -->
+      <div id="workbench" class="workbench-shell" aria-label="Mô phỏng giao diện DeguEnv trực tiếp">
+        <div class="wb-bar">
+          <span class="wb-ident">&gt;_ deguenv · control-plane</span>
+          <div class="wb-modes" role="tablist" aria-label="Chế độ xem">
+            <button type="button" class="wb-mode" role="tab" aria-selected="true" data-wb-mode="tui">TUI Tương tác</button>
+            <button type="button" class="wb-mode" role="tab" aria-selected="false" data-wb-mode="json">CLI --json</button>
+            <button type="button" class="wb-mode" role="tab" aria-selected="false" data-wb-mode="doctor">--doctor</button>
+          </div>
+          <div class="wb-themes" id="wb-themes-bar" aria-label="Thử 5 bộ màu TUI">
+            <button type="button" class="wb-theme" data-tui-theme="obsidian" aria-pressed="true"><span class="sw" style="background:#38c6e8"></span>Obsidian</button>
+            <button type="button" class="wb-theme" data-tui-theme="light" aria-pressed="false"><span class="sw" style="background:#f6f8fb"></span>Sáng</button>
+            <button type="button" class="wb-theme" data-tui-theme="midnight" aria-pressed="false"><span class="sw" style="background:#6aa6ff"></span>Midnight</button>
+            <button type="button" class="wb-theme" data-tui-theme="forest" aria-pressed="false"><span class="sw" style="background:#4ade80"></span>Forest</button>
+            <button type="button" class="wb-theme" data-tui-theme="amber" aria-pressed="false"><span class="sw" style="background:#ffb347"></span>Warm Dark</button>
+          </div>
+        </div>
+
+        <!-- Chế độ 1: TUI Tương tác -->
+        <div class="wb-tui" id="wb-tui-frame" data-wb-panel="tui" data-tui-theme="obsidian">
+          <div class="tui-header">
+            <span class="tui-nav-item active">F1 Công cụ</span>
+            <span class="tui-nav-item">F2 Tác vụ</span>
+            <span class="tui-nav-item">F3 Lịch sử</span>
+            <span class="tui-nav-item">F4 Cài đặt</span>
+            <div class="tui-groups" aria-label="Lọc nhóm TUI">
+              <button type="button" class="tui-grp" data-tui-group="all" aria-pressed="true">Tất cả</button>
+              <button type="button" class="tui-grp" data-tui-group="ai" aria-pressed="false">AI CLI</button>
+              <button type="button" class="tui-grp" data-tui-group="runtimes" aria-pressed="false">Runtimes</button>
+              <button type="button" class="tui-grp" data-tui-group="cpp" aria-pressed="false">C/C++</button>
             </div>
-            <span class="tui-badge">↑ 3 bản mới</span>
           </div>
-          <div class="tui-kpis">
-            <div class="tui-kpi"><small>▪ Đã cài</small><strong>31  ↑ 3</strong></div>
-            <div class="tui-kpi k-amber"><small>✓ Đã chọn</small><strong>3/4</strong></div>
-            <div class="tui-kpi k-purple"><small>▸ Worker</small><strong>0/4</strong></div>
-            <div class="tui-kpi k-green"><small>✓ Hoàn tất</small><strong>0</strong></div>
-          </div>
-          <div class="tui-box">
-            <div class="tui-box-title">▪ Danh sách công cụ <span>Nhóm O · Đã cài Z</span></div>
-            <div class="tui-rows">
-              <div class="tui-row head"><span>Công cụ</span><span>Hiện tại</span><span>Mới nhất</span><span>Nguồn</span><span>Trạng thái</span></div>
-              <div class="tui-row sel"><span>▸ Claude Code</span><span class="v-cur">2.1.346</span><span class="v-new">2.1.347</span><span class="v-src">› native</span><span class="s-up">↑ Có bản mới</span></div>
-              <div class="tui-row alt"><span>  Node.js</span><span class="v-cur">26.8.1</span><span class="v-new">26.12.1</span><span class="v-src">▪ winget</span><span class="s-up">↑ Có bản mới</span></div>
-              <div class="tui-row"><span>  PowerShell</span><span class="v-cur">7.6.10</span><span class="v-new">7.7.1.0</span><span class="v-src">▪ winget</span><span class="s-up">↑ Có bản mới</span></div>
-              <div class="tui-row alt"><span>  Python</span><span class="v-cur">3.15.3</span><span class="v-cur">3.15.3</span><span class="v-src">◦ pymanager</span><span class="s-ok">✓ Hiện hành</span></div>
-              <div class="tui-row"><span>  Composer</span><span class="v-cur">2.11.4</span><span class="v-cur">2.11.4</span><span class="v-src"># composer</span><span class="s-ok">✓ Hiện hành</span></div>
-              <div class="tui-row alt"><span>  GCC (C/C++)</span><span class="v-cur">16.1.0</span><span class="v-cur">16.1.0</span><span class="v-src">▪ msys2</span><span class="s-ok">• Tự kiểm tra</span></div>
+
+          <div class="tui-grid">
+            <div class="tui-box">
+              <div class="tui-box-head">
+                <span>▪ Môi trường đã quét · bấm từng dòng để xem chi tiết</span>
+                <span>PATH O(1) · mở tức thì</span>
+              </div>
+              <ul class="tui-list">
+                <li class="tui-item selected" data-group="ai" data-title="Claude Code (claude)" data-adapter="GCS manifest + npm" data-cmd="claude update" data-guard="Nhật ký giao dịch + xác minh sau cập nhật">
+                  <span>▸</span><span class="tui-name">Claude Code</span><span class="tui-ver">2.1.108 → 2.1.110</span><span class="tui-tag upd">↑ Cập nhật</span>
+                </li>
+                <li class="tui-item" data-group="ai" data-title="Codex CLI (codex)" data-adapter="OpenAI CLI / npm registry" data-cmd="codex update" data-guard="Giữ nguyên cấu hình &amp; phiên đăng nhập">
+                  <span>•</span><span class="tui-name">Codex CLI</span><span class="tui-ver">0.120.0 → 0.121.0</span><span class="tui-tag upd">↑ Cập nhật</span>
+                </li>
+                <li class="tui-item" data-group="ai" data-title="Antigravity CLI (agy)" data-adapter="Manifest Windows &amp; Linux" data-cmd="agy update" data-guard="Khóa tài nguyên liên tiến trình">
+                  <span>•</span><span class="tui-name">Antigravity CLI</span><span class="tui-ver">1.4.2</span><span class="tui-tag ok">✓ Mới nhất</span>
+                </li>
+                <li class="tui-item" data-group="runtimes" data-title="Node.js LTS (node)" data-adapter="WinGet OpenJS.NodeJS.LTS" data-cmd="winget upgrade OpenJS.NodeJS.LTS" data-guard="Theo dõi từng chặng · không treo 100%">
+                  <span>•</span><span class="tui-name">Node.js LTS</span><span class="tui-ver">22.14.0 → 22.15.0</span><span class="tui-tag upd">↑ Cập nhật</span>
+                </li>
+                <li class="tui-item" data-group="runtimes" data-title="Composer (composer)" data-adapter="getcomposer.org/versions" data-cmd="composer self-update --stable" data-guard="Tự bật hộp thoại UAC trên ProgramData">
+                  <span>•</span><span class="tui-name">Composer</span><span class="tui-ver">2.11.2 → 2.11.4</span><span class="tui-tag upd">↑ Cập nhật</span>
+                </li>
+                <li class="tui-item" data-group="cpp" data-title="GCC / G++ (gcc)" data-adapter="MSYS2 pacman (ucrt64)" data-cmd="pacman -S --noconfirm mingw-w64-ucrt-x86_64-gcc" data-guard="Tự nhận ucrt64/mingw64/clang64">
+                  <span>•</span><span class="tui-name">GCC (MSYS2 UCRT64)</span><span class="tui-ver">14.2.0 → 15.1.0</span><span class="tui-tag upd">↑ Cập nhật</span>
+                </li>
+                <li class="tui-item" data-group="cpp" data-title="CMake (cmake)" data-adapter="Kitware WinGet / Scoop" data-cmd="winget upgrade Kitware.CMake" data-guard="Kiểm tra phiên bản thực sau cài">
+                  <span>•</span><span class="tui-name">CMake</span><span class="tui-ver">4.0.1</span><span class="tui-tag ok">✓ Mới nhất</span>
+                </li>
+              </ul>
+            </div>
+
+            <div class="tui-box">
+              <div class="tui-box-head">
+                <span>▪ Chi tiết &amp; Mô phỏng tiến trình</span>
+                <span>Ctrl+T đổi theme</span>
+              </div>
+              <div class="tui-detail">
+                <dl class="tui-kv">
+                  <dt>Công cụ</dt><dd id="dt-name">Claude Code (claude)</dd>
+                  <dt>Nguồn</dt><dd id="dt-adapter">GCS manifest + npm</dd>
+                  <dt>Lệnh chạy</dt><dd><code id="dt-cmd">claude update</code></dd>
+                  <dt>Bảo vệ</dt><dd id="dt-guard">Nhật ký giao dịch + xác minh sau cập nhật</dd>
+                </dl>
+                <div class="sim-box">
+                  <div class="sim-top">
+                    <span class="sim-stage" id="sim-stage">Sẵn sàng mô phỏng tiến trình đa chặng</span>
+                    <span id="sim-pct">0%</span>
+                  </div>
+                  <div class="sim-track"><div class="sim-fill" id="sim-fill"></div></div>
+                  <button type="button" class="sim-btn" id="sim-run-btn">▶ Chạy thử tiến trình cập nhật</button>
+                </div>
+              </div>
             </div>
           </div>
+
           <div class="tui-dock">
-            <span class="tui-btn pri"><b>U</b> Cập nhật</span>
-            <span class="tui-btn"><b>N</b> Mục chọn</span>
-            <span class="tui-btn amb"><b>A</b> Tất cả</span>
-            <span class="tui-btn"><b>I</b> Chi tiết</span>
-            <span class="tui-btn"><b>W</b> Tác vụ</span>
-            <span class="tui-btn"><b>R</b> Quét lại</span>
-            <span class="tui-btn"><b>Q</b> Thoát</span>
-          </div>
-          <div class="tui-hint">
-            <span><b>Tab</b> đổi vùng</span><span><b>/</b> tìm</span><span><b>O</b> xếp</span><span><b>g</b> nhóm</span><span><b>P</b> kế hoạch</span><span><b>Y</b> chẩn đoán</span><span><b>Ctrl+T</b> giao diện</span><span><b>?</b> trợ giúp</span>
+            <span><b>U</b> Cập nhật</span>
+            <span><b>P</b> Xem kế hoạch</span>
+            <span><b>A</b> Cập nhật tất cả (cảnh báo MAJOR)</span>
+            <span><b>T</b> Thử lại lỗi</span>
+            <span><b>Y</b> Chẩn đoán PATH</span>
+            <span><b>Shift+G</b> Lưu nhóm</span>
           </div>
         </div>
+
+        <!-- Chế độ 2: CLI JSON -->
+        <pre class="wb-code-panel" data-wb-panel="json" hidden><span class="tok-c"># Xuất JSON đã che bí mật cho CI, script và hệ thống giám sát</span>
+<span class="tok-k">&gt;</span> deguenv --check --group "AI CLI" --json
+{
+  <span class="tok-k">"tool"</span>: <span class="tok-s">"deguenv"</span>,
+  <span class="tok-k">"version"</span>: <span class="tok-s">"0.2.0"</span>,
+  <span class="tok-k">"platform"</span>: <span class="tok-s">"windows-x86_64"</span>,
+  <span class="tok-k">"summary"</span>: { <span class="tok-k">"scanned"</span>: <span class="tok-n">14</span>, <span class="tok-k">"updatesAvailable"</span>: <span class="tok-n">3</span>, <span class="tok-k">"secretsRedacted"</span>: <span class="tok-ok">true</span> },
+  <span class="tok-k">"items"</span>: [
+    { <span class="tok-k">"id"</span>: <span class="tok-s">"claude"</span>,  <span class="tok-k">"installed"</span>: <span class="tok-s">"2.1.108"</span>, <span class="tok-k">"latest"</span>: <span class="tok-s">"2.1.110"</span>, <span class="tok-k">"status"</span>: <span class="tok-warn">"update_available"</span> },
+    { <span class="tok-k">"id"</span>: <span class="tok-s">"codex"</span>,   <span class="tok-k">"installed"</span>: <span class="tok-s">"0.120.0"</span>, <span class="tok-k">"latest"</span>: <span class="tok-s">"0.121.0"</span>, <span class="tok-k">"status"</span>: <span class="tok-warn">"update_available"</span> },
+    { <span class="tok-k">"id"</span>: <span class="tok-s">"copilot"</span>, <span class="tok-k">"installed"</span>: <span class="tok-s">"0.1.32"</span>,  <span class="tok-k">"latest"</span>: <span class="tok-s">"0.1.32"</span>,  <span class="tok-k">"status"</span>: <span class="tok-ok">"up_to_date"</span> }
+  ]
+}</pre>
+
+        <!-- Chế độ 3: Project Doctor -->
+        <pre class="wb-code-panel" data-wb-panel="doctor" hidden><span class="tok-c"># Kiểm tra chuẩn phiên bản dự án từ .deguenv.json cho nhóm &amp; CI</span>
+<span class="tok-k">&gt;</span> deguenv --doctor
+Tệp khai báo: D:\workspace\app\.deguenv.json
+
+  <span class="tok-ok">✓</span> rust     1.89.0   đạt chuẩn <span class="tok-s">&gt;=1.89.0</span>
+  <span class="tok-ok">✓</span> node     22.15.0  đạt chuẩn <span class="tok-s">^22.0.0</span>
+  <span class="tok-ok">✓</span> python   3.13.3   đạt chuẩn <span class="tok-s">&gt;=3.12</span>
+  <span class="tok-warn">×</span> go       1.23.4   yêu cầu   <span class="tok-s">&gt;=1.24.0</span>   (chạy: deguenv --update go --yes)
+
+Kết quả Doctor: 3 đạt, 1 lệch phiên bản (mã thoát 1)</pre>
       </div>
-      <div class="theme-bar" role="group" aria-label="Xem thử 5 bộ theme TUI">
-        <span>Xem thử theme TUI:</span>
-        <button type="button" class="theme-pill" data-theme-pick="obsidian" aria-pressed="true">Obsidian</button>
-        <button type="button" class="theme-pill" data-theme-pick="light" aria-pressed="false">Sáng</button>
-        <button type="button" class="theme-pill" data-theme-pick="midnight" aria-pressed="false">Midnight</button>
-        <button type="button" class="theme-pill" data-theme-pick="forest" aria-pressed="false">Forest</button>
-        <button type="button" class="theme-pill" data-theme-pick="amber" aria-pressed="false">Warm Dark</button>
+
+      <!-- Thanh chỉ số -->
+      <div class="telemetry" aria-label="Thông số nổi bật">
+        <div class="tel-cell"><span class="tel-num">14</span><span class="tel-label">AI CLI &amp; Local LLM</span></div>
+        <div class="tel-cell"><span class="tel-num">13+</span><span class="tel-label">Runtime cốt lõi &amp; C/C++</span></div>
+        <div class="tel-cell"><span class="tel-num">5</span><span class="tel-label">Theme TUI (+ Đơn sắc)</span></div>
+        <div class="tel-cell"><span class="tel-num">0</span><span class="tel-label">Phụ thuộc Node.js</span></div>
       </div>
     </div>
-  </div>
-</section>
+  </section>
 
-<section id="install" class="band" aria-labelledby="install-title">
-  <div class="wrap">
-    <div class="section-head">
-      <div class="kicker">Cài đặt</div>
-      <h2 id="install-title">Một file thực thi duy nhất cho cả máy dev.</h2>
-      <p>Cài đặt ngay hôm nay bằng Cargo hoặc biên dịch từ mã nguồn trên Windows và Linux. Bản nén release dựng sẵn cùng gói <code>npm</code> / <code>npx</code> sẽ sắp có.</p>
+  <!-- ================= KHÁM PHÁ HỆ SINH THÁI TƯƠNG TÁC ================= -->
+  <section id="ecosystems" class="band">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <span class="sec-tag">01 // MA TRẬN HỆ SINH THÁI</span>
+          <h2>Tìm nhanh mọi runtime, AI CLI và trình quản lý gói được hỗ trợ.</h2>
+        </div>
+        <p>Công cụ chưa cài được ẩn mặc định (tra cứu <code>PATH</code> O(1) không tốn thời gian quét). Lọc hoặc gõ tên bên dưới để xem bộ chuyển đổi của DeguEnv.</p>
+      </div>
+
+      <div class="eco-controls">
+        <div class="filter-pills" role="group" aria-label="Lọc theo danh mục">
+          <button type="button" class="fpill" data-eco-filter="all" aria-pressed="true">Tất cả</button>
+          <button type="button" class="fpill" data-eco-filter="ai" aria-pressed="false">AI CLI (14)</button>
+          <button type="button" class="fpill" data-eco-filter="runtime" aria-pressed="false">Runtime cốt lõi</button>
+          <button type="button" class="fpill" data-eco-filter="cpp" aria-pressed="false">C/C++ &amp; Build</button>
+          <button type="button" class="fpill" data-eco-filter="devops" aria-pressed="false">Shell &amp; DevOps</button>
+          <button type="button" class="fpill" data-eco-filter="pkg" aria-pressed="false">Trình quản lý gói</button>
+        </div>
+        <input type="search" id="eco-search" class="eco-search" placeholder="Tìm: claude, gcc, node, composer..." aria-label="Tìm công cụ được hỗ trợ">
+      </div>
+
+      <div class="eco-matrix">
+        <article class="tool-card" data-cat="ai">
+          <div class="tool-top"><span class="tool-title">Claude Code &amp; Codex CLI</span><span class="tool-cat ai">AI CLI</span></div>
+          <p class="tool-desc">Kiểm tra phiên bản trực tiếp từ GCS/npm cùng lệnh chuẩn <code>claude update</code> và <code>codex update</code>.</p>
+          <div class="tool-caps"><span>API trực tiếp</span><span>Cập nhật chuẩn</span></div>
+        </article>
+        <article class="tool-card" data-cat="ai">
+          <div class="tool-top"><span class="tool-title">GitHub Copilot &amp; Antigravity CLI</span><span class="tool-cat ai">AI CLI</span></div>
+          <p class="tool-desc">Chạy <code>copilot update</code> sạch biến <code>CI</code> và theo dõi manifest Windows/Linux cho <code>agy</code>.</p>
+          <div class="tool-caps"><span>API trực tiếp</span><span>Win + Linux</span></div>
+        </article>
+        <article class="tool-card" data-cat="ai">
+          <div class="tool-top"><span class="tool-title">Herdr, Ollama &amp; 8 AI CLI khác</span><span class="tool-cat ai">AI CLI</span></div>
+          <p class="tool-desc">Theo dõi <code>herdr.dev/latest.json</code>, Ollama, Gemini CLI, Qwen Code, OpenCode, Cline, Amp, Goose, Aider và Kiro CLI.</p>
+          <div class="tool-caps"><span>14 công cụ</span><span>Local LLM</span></div>
+        </article>
+        <article class="tool-card" data-cat="runtime">
+          <div class="tool-top"><span class="tool-title">Node.js, Bun &amp; Deno</span><span class="tool-cat">RUNTIME</span></div>
+          <p class="tool-desc">Hỗ trợ WinGet <code>OpenJS.NodeJS</code>/<code>LTS</code>, Volta, fnm, Scoop, Chocolatey, <code>bun upgrade</code> và ghim/rollback Deno.</p>
+          <div class="tool-caps"><span>LTS + Current</span><span>Ghim/Rollback</span></div>
+        </article>
+        <article class="tool-card" data-cat="runtime">
+          <div class="tool-top"><span class="tool-title">Python &amp; Go</span><span class="tool-cat">RUNTIME</span></div>
+          <p class="tool-desc">Nhận diện đúng <code>pymanager</code>/<code>WindowsApps</code> trên Windows, uv, pyenv và JSON <code>go.dev/dl</code> (<code>go1.x.y</code>).</p>
+          <div class="tool-caps"><span>pymanager</span><span>go1.x.y</span></div>
+        </article>
+        <article class="tool-card" data-cat="runtime">
+          <div class="tool-top"><span class="tool-title">Rust, Java JDK &amp; .NET SDK</span><span class="tool-cat">RUNTIME</span></div>
+          <p class="tool-desc">Tích hợp gốc <code>rustup</code>, Eclipse Temurin / OpenJDK và nguồn <code>releases-index.json</code> chính thức của Microsoft.</p>
+          <div class="tool-caps"><span>rustup</span><span>JSON chính hãng</span></div>
+        </article>
+        <article class="tool-card" data-cat="runtime">
+          <div class="tool-top"><span class="tool-title">PHP Portable &amp; Composer</span><span class="tool-cat">RUNTIME</span></div>
+          <p class="tool-desc">Cập nhật ZIP PHP Windows nguyên tử kèm SHA-256 + rollback, và <code>composer self-update</code> tự bật UAC.</p>
+          <div class="tool-caps"><span>SHA-256</span><span>Chuẩn UAC</span><span>Rollback</span></div>
+        </article>
+        <article class="tool-card" data-cat="runtime">
+          <div class="tool-top"><span class="tool-title">Flutter SDK, Ruby &amp; Zig</span><span class="tool-cat">RUNTIME</span></div>
+          <p class="tool-desc">Theo dõi kênh phát hành trực tiếp cùng lệnh nâng cấp chuẩn và trình quản lý gói hệ thống.</p>
+          <div class="tool-caps"><span>Release JSON</span><span>Đa nguồn</span></div>
+        </article>
+        <article class="tool-card" data-cat="cpp">
+          <div class="tool-top"><span class="tool-title">GCC (MSYS2 / WinLibs)</span><span class="tool-cat cpp">C/C++</span></div>
+          <p class="tool-desc">Tự phát hiện môi trường MSYS2 <code>ucrt64</code>, <code>mingw64</code>, <code>mingw32</code>, <code>clang64</code> qua <code>pacman</code>, cùng WinLibs WinGet/Scoop/Choco.</p>
+          <div class="tool-caps"><span>MSYS2 pacman</span><span>WinLibs</span></div>
+        </article>
+        <article class="tool-card" data-cat="cpp">
+          <div class="tool-top"><span class="tool-title">Clang / LLVM &amp; CMake</span><span class="tool-cat cpp">C/C++</span></div>
+          <p class="tool-desc">Theo dõi phát hành LLVM và Kitware CMake chính thức kết hợp WinGet, Scoop, Chocolatey và Linux.</p>
+          <div class="tool-caps"><span>LLVM</span><span>Kitware</span></div>
+        </article>
+        <article class="tool-card" data-cat="devops">
+          <div class="tool-top"><span class="tool-title">Docker Desktop / CLI &amp; PowerShell 7+</span><span class="tool-cat">DEVOPS</span></div>
+          <p class="tool-desc">Nâng cấp và xác minh gói <code>Docker.DockerDesktop</code> qua WinGet, <code>Microsoft.PowerShell</code>, Git, Lazygit và <code>gh</code>.</p>
+          <div class="tool-caps"><span>Xác minh WinGet</span><span>Bộ Git</span></div>
+        </article>
+        <article class="tool-card" data-cat="pkg">
+          <div class="tool-top"><span class="tool-title">npm, pnpm, Cargo, uv, pipx, .NET &amp; Custom</span><span class="tool-cat pkg">GÓI TOÀN CỤC</span></div>
+          <p class="tool-desc">Đọc trực tiếp thư mục <code>npm</code> &amp; Cargo, chống lỗi <code>npm</code> Windows, <code>pnpm self-update</code>, Homebrew và <code>customTools</code>.</p>
+          <div class="tool-caps"><span>An toàn npm</span><span>Đọc FS trực tiếp</span><span>customTools</span></div>
+        </article>
+      </div>
+      <div id="eco-empty" class="eco-empty" hidden>Không tìm thấy công cụ khớp từ khóa. Hãy thử xóa bộ lọc tìm kiếm.</div>
     </div>
+  </section>
 
-    <div class="picker">
-      <div class="tabs" role="tablist" aria-label="Các cách cài đặt" data-tabs>
-        <button type="button" role="tab" id="tab-cargo" aria-controls="install-cargo" aria-selected="true" data-hash="install-cargo">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 6.5l3 3M4 20l3.5-1 10-10-2.5-2.5-10 10z"/></svg>Cargo / Mã nguồn <span class="tag ok">có sẵn</span></button>
-        <button type="button" role="tab" id="tab-windows" aria-controls="install-windows" aria-selected="false" tabindex="-1" data-hash="install-windows">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5l7.5-1v7H3zM12.5 4.2 21 3v8.5h-8.5zM3 12.5h7.5v7L3 18.5zM12.5 12.5H21V21l-8.5-1.2z"/></svg>Windows x64</button>
-        <button type="button" role="tab" id="tab-linux" aria-controls="install-linux" aria-selected="false" tabindex="-1" data-hash="install-linux">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c-2.5 0-3.5 2.2-3.5 4.5 0 1.6-.5 2.7-1.6 4.2C5.6 13.5 5 15 5 16.5 5 19 7 21 12 21s7-2 7-4.5c0-1.5-.6-3-1.9-4.8-1.1-1.5-1.6-2.6-1.6-4.2C15.5 5.2 14.5 3 12 3z"/></svg>Linux x64</button>
-        <button type="button" role="tab" id="tab-npm" aria-controls="install-npm" aria-selected="false" tabindex="-1" data-hash="install-npm">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-5-6-5M12 19h8"/></svg>npm · npx <span class="tag wait">sắp có</span></button>
-      </div>
-
-      <div class="panel" role="tabpanel" id="install-cargo" aria-labelledby="tab-cargo">
+  <!-- ================= KIẾN TRÚC BENTO ================= -->
+  <section id="architecture" class="band">
+    <div class="container">
+      <div class="sec-head">
         <div>
-          <h3>Cài bằng Cargo <span class="tag ok">Windows &amp; Linux</span></h3>
-          <p class="sub">Cách nhanh nhất hiện tại. Biên dịch file chạy native trực tiếp vào thư mục <code>bin</code> của Cargo.</p>
-          <ol class="how">
-            <li><b>Cài trực tiếp từ GitHub</b>
-              <div class="cmd"><pre><span class="p">&gt; </span>cargo install --git https://github.com/cmm-cmm/DeguEnv --locked</pre></div></li>
-            <li><b>Hoặc clone và build bản release</b>
-              <div class="cmd"><pre><span class="p">&gt; </span>git clone https://github.com/cmm-cmm/DeguEnv.git
-<span class="p">&gt; </span>cd DeguEnv
-<span class="p">&gt; </span>cargo build --release --locked</pre></div></li>
-            <li><b>Trải nghiệm chế độ demo cô lập hoặc quét máy thật</b>
-              <div class="cmd"><pre><span class="p">&gt; </span>deguenv --demo
-<span class="p">&gt; </span>deguenv --check</pre></div></li>
-          </ol>
+          <span class="sec-tag">02 // KIẾN TRÚC LÕI</span>
+          <h2>Giải quyết tận gốc các lỗi thực tế hay làm gãy công cụ cập nhật.</h2>
         </div>
-        <aside class="facts">
-          <h4>Yêu cầu</h4>
-          <dl>
-            <dt>Rust</dt><dd>1.89 trở lên</dd>
-            <dt>Nền tảng</dt><dd>Windows x64, Linux x64</dd>
-            <dt>Phụ thuộc</dt><dd>Không (file chạy độc lập)</dd>
-            <dt>Giấy phép</dt><dd>MIT License</dd>
-          </dl>
-          <div class="note ok"><strong>An toàn tuyệt đối với demo:</strong> chạy <code>deguenv --demo</code> để thử mọi màn hình, kế hoạch, bộ lọc và 5 theme mà không sửa hệ thống.</div>
-        </aside>
+        <p>Thiết kế cho máy làm việc hằng ngày trên Windows và Linux — an toàn, rõ ràng và có khả năng khôi phục khi sự cố xảy ra.</p>
       </div>
 
-      <div class="panel" role="tabpanel" id="install-windows" aria-labelledby="tab-windows" hidden>
+      <div class="bento">
+        <article class="bento-card span-4">
+          <span class="bento-kicker">TIẾN TRÌNH ĐA CHẶNG</span>
+          <h3>Không còn cảm giác treo ở 100% khi bộ cài đang chạy</h3>
+          <p>Trình quản lý gói thường báo 100% ngay khi tải xong rồi âm thầm chạy cài đặt nhiều phút. DeguEnv tách rõ từng chặng, giữ tổng tiến độ tối đa 99% khi còn đang cài và hiển thị bộ đếm thời gian trực tiếp.</p>
+          <div class="pipeline" aria-label="Bốn chặng xác minh cập nhật">
+            <div class="pipe-step"><b>CHẶNG 01</b><span>Đang tải gói</span></div>
+            <div class="pipe-step"><b>CHẶNG 02</b><span>Kiểm tra SHA-256</span></div>
+            <div class="pipe-step"><b>CHẶNG 03</b><span>Đang cài đặt</span></div>
+            <div class="pipe-step done"><b>CHẶNG 04</b><span>Xác minh binary ✓</span></div>
+          </div>
+        </article>
+
+        <article class="bento-card span-2">
+          <span class="bento-kicker">NÂNG QUYỀN UAC WINDOWS</span>
+          <h3>Chỉ hỏi quyền Admin đúng lúc cần</h3>
+          <p>Tự nhận biết lỗi thiếu quyền ghi ở <code>C:\ProgramData</code> và bật hộp thoại UAC chính thức của Windows — thu đủ log UTF-8 và kiểm tra lại phiên bản mới.</p>
+          <div class="mini-term"><span class="tok-warn">!</span> Thiếu quyền ghi ProgramData<br><span class="tok-k">→</span> Mở xác nhận Windows UAC<br><span class="tok-ok">✓</span> Composer 2.11.2 → 2.11.4</div>
+        </article>
+
+        <article class="bento-card span-2">
+          <span class="bento-kicker">AN TOÀN NPM WINDOWS</span>
+          <h3>Không làm hỏng lệnh npm thủ công</h3>
+          <p>Gọi trực tiếp <code>node.exe &lt;npm-cli.js&gt;</code> không qua <code>cmd.exe</code>, tự dọn thư mục tạm <code>.&lt;pkg&gt;-*</code>, thử lại <code>ETARGET</code> trực tuyến và chặn nâng quyền Admin vào thư mục <code>npm</code> của người dùng.</p>
+        </article>
+
+        <article class="bento-card span-4">
+          <span class="bento-kicker">PROJECT ENVIRONMENT DOCTOR</span>
+          <h3>Chuẩn hóa phiên bản runtime dự án bằng <code>.deguenv.json</code></h3>
+          <p>Lưu tệp cấu hình nhỏ ở gốc dự án và chạy <code>deguenv --doctor</code> trên máy lập trình viên hoặc CI. Trả mã <code>0</code> khi đạt, <code>1</code> khi lệch chuẩn.</p>
+          <div class="doctor-split">
+            <div class="mini-term"><span class="tok-c">// .deguenv.json</span><br>{<br>&nbsp;&nbsp;<span class="tok-k">"tools"</span>: {<br>&nbsp;&nbsp;&nbsp;&nbsp;<span class="tok-s">"rust"</span>: <span class="tok-n">"&gt;=1.89"</span>,<br>&nbsp;&nbsp;&nbsp;&nbsp;<span class="tok-s">"node"</span>: <span class="tok-n">"^22.0.0"</span>,<br>&nbsp;&nbsp;&nbsp;&nbsp;<span class="tok-s">"python"</span>: <span class="tok-n">"&gt;=3.12"</span><br>&nbsp;&nbsp;}<br>}</div>
+            <div class="mini-term"><span class="tok-c"># deguenv --doctor</span><br><span class="tok-ok">✓</span> rust   1.89.0  ĐẠT<br><span class="tok-ok">✓</span> node   22.15.0 ĐẠT<br><span class="tok-ok">✓</span> python 3.13.3  ĐẠT<br><br><span class="tok-ok">PASS</span> · mã thoát 0</div>
+          </div>
+        </article>
+
+        <article class="bento-card span-3">
+          <span class="bento-kicker">KHỞI ĐỘNG TỨC THÌ</span>
+          <h3>Hiển thị snapshot ngay khung hình đầu tiên</h3>
+          <p>Nạp ngay <code>last-scan.json</code> khi mở TUI trong khi các luồng nền quét mới song song, kết hợp tra cứu <code>PATH</code> O(1) và đọc trực tiếp thư mục cài đặt <code>npm</code>, Cargo.</p>
+        </article>
+
+        <article class="bento-card span-3">
+          <span class="bento-kicker">KHÔI PHỤC &amp; CHE BÍ MẬT</span>
+          <h3>Khóa tài nguyên, nhật ký giao dịch &amp; rollback</h3>
+          <p>Khóa liên tiến trình chống xung đột, khôi phục phiên gián đoạn từ nhật ký (<code>R</code>), xác nhận trước khi nâng cấp <code>MAJOR</code> (<code>A</code>) và tự che token/mật khẩu trong mọi log và báo cáo JSON.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= BẢNG CÀI ĐẶT 2x2 ================= -->
+  <section id="install" class="band">
+    <div class="container">
+      <div class="sec-head">
         <div>
-          <h3>Windows x64 <span class="tag">Binary native MSVC</span></h3>
-          <p class="sub">Tích hợp sẵn biểu tượng <code>.exe</code>, Windows Task Scheduler, tự bật hộp thoại UAC khi thiếu quyền ghi hệ thống và cập nhật PHP Portable nguyên tử.</p>
-          <ol class="how">
-            <li><b>Đảm bảo đã có Rust 1.89+ và Visual Studio Build Tools (C++ &amp; Windows SDK)</b>
-              <div class="cmd"><pre><span class="p">&gt; </span>rustc --version</pre></div></li>
-            <li><b>Cài đặt và chạy trong PowerShell hoặc Windows Terminal</b>
-              <div class="cmd"><pre><span class="p">&gt; </span>cargo install --git https://github.com/cmm-cmm/DeguEnv --locked
-<span class="p">&gt; </span>deguenv</pre></div></li>
-          </ol>
-          <div class="note ok"><strong>Đã có bản nén Windows .zip dựng sẵn:</strong> tải trực tiếp kèm <code>SHA256SUMS</code> tại <a href="https://github.com/cmm-cmm/DeguEnv/releases/latest">GitHub Releases</a>. Gói WinGet sắp có.</div>
+          <span class="sec-tag">03 // CÀI ĐẶT</span>
+          <h2>File chạy Rust độc lập — chọn kênh phù hợp.</h2>
         </div>
-        <aside class="facts">
-          <h4>Điểm nổi bật trên Windows</h4>
-          <dl>
-            <dt>Terminal</dt><dd>Windows Terminal, PowerShell 7+, conhost</dd>
-            <dt>Thư mục dữ liệu</dt><dd><code>%LOCALAPPDATA%\deguenv</code></dd>
-            <dt>Nâng quyền UAC</dt><dd>Tự hỏi xác nhận với thư mục hệ thống</dd>
-            <dt>PHP Portable</dt><dd>Tải ZIP + SHA-256 + rollback tự động</dd>
-          </dl>
-        </aside>
+        <p>Xây dựng riêng cho <strong>Windows x64</strong> và <strong>Linux x64</strong>. Mỗi bản phát hành trên GitHub đều đi kèm tệp kiểm tra <code>SHA256SUMS</code>.</p>
       </div>
 
-      <div class="panel" role="tabpanel" id="install-linux" aria-labelledby="tab-linux" hidden>
-        <div>
-          <h3>Linux x64 <span class="tag">Binary native</span></h3>
-          <p class="sub">Chạy mượt trên Ubuntu, Debian, Fedora, Arch và WSL với thư mục cấu hình chuẩn XDG.</p>
-          <ol class="how">
-            <li><b>Cài đặt qua Cargo</b>
-              <div class="cmd"><pre><span class="p">$ </span>cargo install --git https://github.com/cmm-cmm/DeguEnv --locked</pre></div></li>
-            <li><b>Quét hệ thống hoặc mở giao diện TUI</b>
-              <div class="cmd"><pre><span class="p">$ </span>deguenv --check
-<span class="p">$ </span>deguenv</pre></div></li>
-          </ol>
-          <div class="note ok"><strong>Đã có bản nén Linux .tar.gz dựng sẵn:</strong> tải trực tiếp kèm <code>SHA256SUMS</code> tại <a href="https://github.com/cmm-cmm/DeguEnv/releases/latest">GitHub Releases</a>.</div>
-        </div>
-        <aside class="facts">
-          <h4>Điểm nổi bật trên Linux</h4>
-          <dl>
-            <dt>Thư mục dữ liệu</dt><dd><code>$XDG_DATA_HOME/deguenv</code></dd>
-            <dt>Mặc định</dt><dd><code>~/.local/share/deguenv</code></dd>
-            <dt>Hỗ trợ</dt><dd>rustup, nvm/fnm/volta, uv, pipx, Cargo, npm, pnpm, Homebrew, GCC/Clang</dd>
-          </dl>
-        </aside>
-      </div>
+      <div class="install-deck">
+        <article class="inst-card featured">
+          <div class="inst-head">
+            <h3>Windows x64 (.zip)</h3>
+            <span class="badge-live">v0.2.0 Có sẵn</span>
+          </div>
+          <p>File thực thi MSVC kèm biểu tượng <code>.exe</code>, Windows Task Scheduler, tự bật UAC khi cần và cập nhật PHP Portable nguyên tử.</p>
+          <div class="code-snippet"><pre>&gt; Expand-Archive deguenv-v0.2.0-windows-x86_64.zip -DestinationPath .\deguenv
+&gt; .\deguenv\deguenv.exe --demo</pre></div>
+          <div class="inst-actions">
+            <a class="btn btn-primary" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Tải Windows .zip</a>
+            <button type="button" class="cmd-copy" data-copy-text="Expand-Archive deguenv-v0.2.0-windows-x86_64.zip -DestinationPath .\deguenv">Sao chép</button>
+          </div>
+        </article>
 
-      <div class="panel" role="tabpanel" id="install-npm" aria-labelledby="tab-npm" hidden>
-        <div>
-          <h3>npm / npx <span class="tag wait">Sắp có</span></h3>
-          <p class="sub">Hình thức cài đặt không cần biên dịch qua <code>npm</code> và chạy nhanh qua <code>npx</code> đang trong kế hoạch phát hành.</p>
-          <div class="coming-box">
+        <article class="inst-card featured">
+          <div class="inst-head">
+            <h3>Linux x64 (.tar.gz)</h3>
+            <span class="badge-live">v0.2.0 Có sẵn</span>
+          </div>
+          <p>Bản dựng x86_64 cho Ubuntu, Debian, Fedora, Arch và WSL với thư mục cấu hình chuẩn XDG (<code>$XDG_DATA_HOME/deguenv</code>).</p>
+          <div class="code-snippet"><pre>$ tar -xzf deguenv-v0.2.0-linux-x86_64.tar.gz
+$ ./deguenv --check</pre></div>
+          <div class="inst-actions">
+            <a class="btn btn-primary" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Tải Linux .tar.gz</a>
+            <button type="button" class="cmd-copy" data-copy-text="tar -xzf deguenv-v0.2.0-linux-x86_64.tar.gz && ./deguenv --check">Sao chép</button>
+          </div>
+        </article>
+
+        <article class="inst-card">
+          <div class="inst-head">
+            <h3>Cargo / Biên dịch mã nguồn</h3>
+            <span class="badge-live">Có sẵn ngay</span>
+          </div>
+          <p>Cài trực tiếp với Rust 1.89+ (trên Windows cần Visual Studio Build Tools C++). Dùng <code>--locked</code> để khóa phiên bản thư viện.</p>
+          <div class="code-snippet"><pre>$ cargo install --git https://github.com/cmm-cmm/DeguEnv --locked
+$ deguenv --demo --color always</pre></div>
+          <div class="inst-actions">
+            <button type="button" class="cmd-copy" data-copy-text="cargo install --git https://github.com/cmm-cmm/DeguEnv --locked">Sao chép lệnh cài</button>
+          </div>
+        </article>
+
+        <article class="inst-card coming">
+          <div class="inst-head">
+            <h3>npm &amp; npx</h3>
+            <span class="badge-soon">Sắp có</span>
+          </div>
+          <p>Cài đặt nhanh không cần biên dịch qua <code>npm</code> và chạy thử trực tiếp bằng <code>npx</code> đang trong lộ trình phát hành.</p>
+          <div class="soon-panel">
             <strong>Sắp có — chưa phát hành lên npm</strong>
-            Mục cài đặt <code>npm</code> và <code>npx</code> hiện được để trống chờ đóng gói chính thức. Vui lòng dùng tab <a href="#install-cargo">Cargo / Mã nguồn</a> để cài và sử dụng DeguEnv ngay bây giờ.
+            Mục <code>npm</code> và <code>npx</code> hiện được để trống chờ phát hành gói chính thức. Hãy tải bản nén từ GitHub Releases hoặc cài qua Cargo ở trên.
           </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= BẢNG PHÍM TẮT ================= -->
+  <section id="keys" class="band">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <span class="sec-tag">04 // PHÍM TẮT TUI</span>
+          <h2>Thao tác trọn vẹn chỉ bằng một phím bấm.</h2>
         </div>
-        <aside class="facts">
-          <h4>Trạng thái gói</h4>
-          <dl>
-            <dt>npm</dt><dd>Sắp có</dd>
-            <dt>npx</dt><dd>Sắp có</dd>
-            <dt>Đang khả dụng</dt><dd><a href="#install-cargo">Cargo / Mã nguồn</a></dd>
-          </dl>
-        </aside>
+        <p>Hỗ trợ đầy đủ chuột song song với hệ thống phím tắt mạch lạc cho điều hướng, cập nhật và khôi phục.</p>
       </div>
-    </div>
 
-    <div class="choose">
-      <div class="table-wrap">
-        <table class="stack">
-          <thead>
-            <tr>
-              <th>Phương thức</th>
-              <th>Nền tảng</th>
-              <th>Trạng thái</th>
-              <th>Phù hợp với</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>Cargo / Mã nguồn</td>
-              <td data-label="Nền tảng">Windows x64, Linux x64</td>
-              <td data-label="Trạng thái"><span class="yes">Có sẵn ngay</span></td>
-              <td data-label="Phù hợp với">Cài đặt ngay hôm nay khi đã có Rust 1.89+</td>
-            </tr>
-            <tr>
-              <td>npm / npx</td>
-              <td data-label="Nền tảng">Windows x64, Linux x64</td>
-              <td data-label="Trạng thái"><span class="wait">Sắp có</span></td>
-              <td data-label="Phù hợp với">Cài 1 dòng không cần Rust sau khi phát hành gói npm</td>
-            </tr>
-            <tr>
-              <td>Gói nén Release</td>
-              <td data-label="Nền tảng">Windows .zip, Linux .tar.gz</td>
-              <td data-label="Trạng thái"><span class="yes">Có sẵn ngay</span></td>
-              <td data-label="Phù hợp với"><a href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Tải file chạy độc lập</a> kèm mã kiểm tra SHA-256</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section id="ecosystems" aria-labelledby="eco-title">
-  <div class="wrap">
-    <div class="section-head">
-      <div class="kicker">Hệ sinh thái</div>
-      <h2 id="eco-title">Mọi runtime, AI CLI và trình quản lý gói trên một màn hình.</h2>
-      <p>Công cụ chưa cài được ẩn mặc định (tra cứu <code>PATH</code> O(1) không làm chậm quá trình quét). Nhấn <kbd>Z</kbd> hoặc thêm <code>--all-supported</code> để xem toàn bộ danh mục.</p>
-    </div>
-    <div class="eco-grid">
-      <article class="eco">
-        <h3>AI CLI &amp; Local LLM <span class="tag">14 công cụ</span></h3>
-        <p>Đối chiếu phiên bản phát hành thực tế và cập nhật trực tiếp cho các trợ lý lập trình AI phổ biến.</p>
-        <div class="pills">
-          <span>Claude Code</span><span>Codex CLI</span><span>GitHub Copilot</span><span>Antigravity CLI</span><span>Herdr</span><span>Gemini CLI</span><span>Qwen Code</span><span>OpenCode</span><span>Cline CLI</span><span>Amp CLI</span><span>Goose</span><span>Aider</span><span>Kiro CLI</span><span>Ollama</span>
+      <div class="keycap-grid">
+        <div class="key-group">
+          <h3>// Điều hướng &amp; Lọc</h3>
+          <ul class="key-list">
+            <li><span>Chuyển vùng (Công cụ / Tác vụ / Lịch sử / Cài đặt)</span><span><kbd>F1</kbd>–<kbd>F5</kbd></span></li>
+            <li><span>Tìm nhanh công cụ</span><kbd>/</kbd></li>
+            <li><span>Lọc trạng thái / đổi sắp xếp</span><span><kbd>V</kbd> <kbd>O</kbd></span></li>
+            <li><span>Đổi nhóm / hiện toàn bộ danh mục</span><span><kbd>g</kbd> <kbd>Z</kbd></span></li>
+            <li><span>Đổi nhanh 5 bộ theme TUI</span><kbd>Ctrl+T</kbd></li>
+          </ul>
         </div>
-      </article>
-      <article class="eco">
-        <h3>Runtime cốt lõi <span class="tag">10+ runtime</span></h3>
-        <p>Kết nối nguồn phát hành chính thức kèm trình cập nhật gốc, WinGet, Scoop, Chocolatey, Volta, fnm và pymanager.</p>
-        <div class="pills">
-          <span>Rust (rustup)</span><span>Node.js</span><span>Python (pymanager/uv)</span><span>Go</span><span>Java JDK</span><span>.NET SDK</span><span>PHP Portable</span><span>Composer</span><span>Bun</span><span>Deno</span><span>Flutter</span><span>Ruby</span><span>Zig</span>
+
+        <div class="key-group">
+          <h3>// Kế hoạch &amp; Cập nhật</h3>
+          <ul class="key-list">
+            <li><span>Cập nhật mục đang chọn</span><kbd>U</kbd></li>
+            <li><span>Cập nhật đã đánh dấu / Tất cả (cảnh báo MAJOR)</span><span><kbd>N</kbd> <kbd>A</kbd></span></li>
+            <li><span>Xem kế hoạch tương tác (bật/tắt từng mục)</span><kbd>P</kbd></li>
+            <li><span>Lưu danh sách đã chọn thành nhóm mới</span><kbd>Shift+G</kbd></li>
+            <li><span>Điều chỉnh số luồng song song (1–16)</span><span><kbd>+</kbd> / <kbd>-</kbd></span></li>
+          </ul>
         </div>
-      </article>
-      <article class="eco">
-        <h3>C/C++ &amp; Shell / DevOps <span class="tag">Hệ thống</span></h3>
-        <p>Tự động nhận diện MSYS2 <code>pacman</code> cho chuỗi biên dịch MinGW/UCRT cùng WinGet và GitHub Releases.</p>
-        <div class="pills">
-          <span>GCC (MSYS2 / WinLibs)</span><span>Clang / LLVM</span><span>CMake</span><span>PowerShell 7+</span><span>Docker Desktop / CLI</span><span>Git</span><span>GitHub CLI (gh)</span><span>Lazygit</span>
+
+        <div class="key-group">
+          <h3>// Chính sách, Chẩn đoán &amp; Khôi phục</h3>
+          <ul class="key-list">
+            <li><span>Mở chi tiết &amp; sửa chính sách từng công cụ</span><kbd>Enter</kbd></li>
+            <li><span>Đổi sameMajor / cấp cập nhật / bỏ qua bản mới</span><span><kbd>M</kbd> <kbd>L</kbd> <kbd>N</kbd></span></li>
+            <li><span>Tiếp tục phiên dở / thử lại mục lỗi</span><span><kbd>B</kbd> <kbd>T</kbd></span></li>
+            <li><span>Chẩn đoán PATH &amp; quyền ghi thư mục</span><kbd>Y</kbd></li>
+            <li><span>Sửa lỗi / Rollback / Khôi phục nhật ký</span><span><kbd>E</kbd> <kbd>X</kbd> <kbd>R</kbd></span></li>
+          </ul>
         </div>
-      </article>
-      <article class="eco">
-        <h3>Trình quản lý gói toàn cục <span class="tag">Mở rộng</span></h3>
-        <p>Đọc trực tiếp filesystem cho <code>npm</code> và <code>Cargo</code>, kèm hỗ trợ khai báo <code>customTools</code> tùy biến.</p>
-        <div class="pills">
-          <span>npm (chống lỗi Windows)</span><span>pnpm + self-update</span><span>Cargo</span><span>.NET global tools</span><span>pipx</span><span>uv tool</span><span>Homebrew (Linux)</span><span>customTools</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= HỎI ĐÁP HAI CỘT ================= -->
+  <section id="faq" class="band">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <span class="sec-tag">05 // HỎI ĐÁP</span>
+          <h2>Giải đáp nhanh các câu hỏi thường gặp.</h2>
         </div>
-      </article>
-    </div>
-  </div>
-</section>
-
-<section id="start" class="band" aria-labelledby="start-title">
-  <div class="wrap">
-    <div class="section-head">
-      <div class="kicker">Bắt đầu nhanh</div>
-      <h2 id="start-title">Từ lần quét đầu tiên tới tự động hóa chỉ với 4 lệnh.</h2>
-      <p>Dùng trực quan trong TUI hoặc nhúng thẳng vào script và quy trình CI/CD.</p>
-    </div>
-    <div class="steps">
-      <div class="step">
-        <div class="n">01 · QUÉT NHANH</div>
-        <h3>Kiểm tra toàn bộ công cụ</h3>
-        <p>Chỉ mục <code>PATH</code> 1 lượt và quét song song giúp phát hiện 30+ công cụ trong vài giây, TUI mở tức thì từ snapshot.</p>
-        <div class="cmd"><pre><span class="p">&gt; </span>deguenv --check</pre></div>
       </div>
-      <div class="step">
-        <div class="n">02 · GIAO DIỆN TUI</div>
-        <h3>Lọc, xem kế hoạch &amp; cập nhật</h3>
-        <p>Mở TUI để tìm (<kbd>/</kbd>), xem kế hoạch (<kbd>P</kbd>), chỉnh policy từng công cụ, hoặc đổi nhanh 5 theme (<kbd>Ctrl</kbd>+<kbd>T</kbd>).</p>
-        <div class="cmd"><pre><span class="p">&gt; </span>deguenv</pre></div>
+
+      <div class="faq-grid">
+        <details class="faq-item" open>
+          <summary>DeguEnv là gì?</summary>
+          <div class="faq-body">DeguEnv là trình quản lý môi trường phát triển mã nguồn mở miễn phí (giấy phép MIT) viết bằng Rust, giúp quét, chẩn đoán và cập nhật an toàn các runtime lập trình, 14 AI coding CLI và gói toàn cục qua giao diện TUI hoặc CLI xuất JSON.</div>
+        </details>
+        <details class="faq-item">
+          <summary>DeguEnv hỗ trợ hệ điều hành nào?</summary>
+          <div class="faq-body">DeguEnv hỗ trợ <strong>Windows x64</strong> và <strong>Linux x64</strong>, chạy mượt trên Windows Terminal, PowerShell, conhost, WSL và các terminal Linux hiện đại.</div>
+        </details>
+        <details class="faq-item">
+          <summary>Có thể cài DeguEnv bằng npm hoặc npx chưa?</summary>
+          <div class="faq-body">Gói <code>npm</code> và <code>npx</code> hiện đang ở trạng thái <strong>sắp có</strong>. Bạn có thể tải ngay bản dựng sẵn Windows <code>.zip</code> / Linux <code>.tar.gz</code> tại GitHub Releases hoặc cài bằng Cargo.</div>
+        </details>
+        <details class="faq-item">
+          <summary>DeguEnv hỗ trợ những công cụ AI CLI nào?</summary>
+          <div class="faq-body">14 AI CLI &amp; Local LLM: Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI (<code>agy</code>), Herdr, Gemini CLI, Qwen Code, OpenCode, Cline CLI, Amp CLI, Goose, Aider, Kiro CLI và Ollama.</div>
+        </details>
+        <details class="faq-item">
+          <summary>DeguEnv xử lý lỗi cập nhật npm trên Windows như thế nào?</summary>
+          <div class="faq-body">DeguEnv gọi trực tiếp <code>node.exe &lt;npm-cli.js&gt;</code> (bỏ qua <code>cmd.exe</code>), cô lập thư mục chạy, tự dọn thư mục tạm khi lỗi và không bao giờ nâng quyền Admin vào thư mục <code>npm</code> của người dùng để tránh hỏng lệnh <code>npm</code> thủ công.</div>
+        </details>
+        <details class="faq-item">
+          <summary>Khi công cụ hệ thống thiếu quyền ghi (như Composer) thì sao?</summary>
+          <div class="faq-body">Khi gặp lỗi Permission denied ở thư mục hệ thống như <code>C:\ProgramData</code>, DeguEnv tự mở hộp thoại UAC chính thức của Windows để xác nhận nâng quyền Administrator, thu đủ log và xác minh phiên bản mới.</div>
+        </details>
+        <details class="faq-item">
+          <summary>Tính năng Project Environment Doctor (<code>--doctor</code>) dùng để làm gì?</summary>
+          <div class="faq-body">Đặt tệp <code>.deguenv.json</code> khai báo dải phiên bản runtime ở gốc dự án và chạy <code>deguenv --doctor</code> (hoặc <code>--doctor --json</code>). Trả mã <code>0</code> khi đạt và <code>1</code> khi thiếu hoặc lệch phiên bản.</div>
+        </details>
+        <details class="faq-item">
+          <summary>Giao diện TUI có bao nhiêu theme và ngôn ngữ?</summary>
+          <div class="faq-body">Có 5 bộ giao diện màu (Obsidian, Sáng, Midnight, Forest, Warm Dark) đổi nhanh bằng <kbd>Ctrl+T</kbd>, chế độ đơn sắc (<code>--color never</code>), cùng giao diện Tiếng Việt và Tiếng Anh đầy đủ.</div>
+        </details>
       </div>
-      <div class="step">
-        <div class="n">03 · PROJECT DOCTOR</div>
-        <h3>Kiểm tra <code>.deguenv.json</code></h3>
-        <p>Đối chiếu runtime trên máy với dải phiên bản semver của dự án. Trả mã <code>0</code> khi đạt và <code>1</code> khi lệch.</p>
-        <div class="cmd"><pre><span class="p">&gt; </span>deguenv --doctor --json</pre></div>
+    </div>
+  </section>
+
+  <!-- ================= KHỐI KẾT THƯƠNG HIỆU ================= -->
+  <section class="band" style="padding-top:20px">
+    <div class="container">
+      <div class="closing-card">
+        <img class="closing-mascot" src="/assets/mascot-128.png" width="96" height="96" alt="Linh vật DeguEnv">
+        <div class="closing-copy">
+          <h2>Sẵn sàng hợp nhất môi trường phát triển của bạn?</h2>
+          <p>Tải ngay DeguEnv v0.2.0 cho Windows x64 hoặc Linux x64, hoặc chạy <code>deguenv --demo</code> trước để khám phá trọn vẹn mọi màn hình mà không chỉnh sửa hệ thống.</p>
+        </div>
+        <div class="closing-btns">
+          <a class="btn btn-primary" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Tải bản v0.2.0</a>
+          <a class="btn btn-outline" href="https://github.com/cmm-cmm/DeguEnv">Xem trên GitHub</a>
+        </div>
       </div>
-      <div class="step">
-        <div class="n">04 · TỰ ĐỘNG HÓA</div>
-        <h3>Cập nhật theo nhóm an toàn</h3>
-        <p>Xuất kế hoạch JSON, giới hạn cùng major và chạy song song có khóa tài nguyên xuyên tiến trình.</p>
-        <div class="cmd"><pre><span class="p">&gt; </span>deguenv --group "AI CLI" --same-major --yes</pre></div>
-      </div>
     </div>
-  </div>
-</section>
-
-<section id="features" aria-labelledby="features-title">
-  <div class="wrap">
-    <div class="section-head">
-      <div class="kicker">Độ ổn định cao</div>
-      <h2 id="features-title">Giải quyết triệt để những lỗi hay gặp khi cập nhật công cụ dev.</h2>
-      <p>Mọi thao tác đều có khóa tài nguyên, nhật ký giao dịch bền vững, xác minh sau cập nhật và tự động che bí mật.</p>
-    </div>
-    <div class="bento">
-      <article class="tile wide">
-        <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8.5-8 9-4.5-.5-8-4-8-9V7l8-4z"/><path d="M9 12l2 2 4-4"/></svg></div>
-        <h3>Gia cố npm trên Windows &amp; Tự nâng quyền UAC đúng chỗ</h3>
-        <p>DeguEnv gọi trực tiếp <code>node.exe &lt;npm-cli.js&gt;</code> (bỏ qua <code>cmd.exe</code>), cô lập thư mục chạy khỏi <code>.npmrc</code> dự án, tự dọn thư mục tạm <code>.&lt;pkg&gt;-*</code> trước và sau khi lỗi, đồng thời không bao giờ chạy quyền Admin vào thư mục npm người dùng để tránh làm lỗi lệnh <code>npm</code> thủ công sau này. Ngược lại, các công cụ hệ thống như Composer trong <code>ProgramData</code> sẽ tự bật hộp thoại UAC chính thức để bạn xác nhận nâng quyền.</p>
-      </article>
-      <article class="tile">
-        <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg></div>
-        <h3>Tiến độ đa pha, không treo ở 100%</h3>
-        <p>Tự động chuyển pha <code>Tải xuống → Xác minh tệp → Đang cài đặt → Xác minh</code> kèm thanh trượt hoạt hình và đồng hồ thời gian thực.</p>
-      </article>
-      <article class="tile">
-        <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-1.5-1-2-2-2h-2a2 2 0 0 1-2-2V5c0-1-.5-2-3-2z"/></svg></div>
-        <h3>5 bộ giao diện TUI dịu mắt</h3>
-        <p>Đổi tức thì giữa <strong>Obsidian</strong>, <strong>Sáng</strong>, <strong>Midnight</strong>, <strong>Forest</strong> và <strong>Warm Dark</strong> bằng <kbd>Ctrl</kbd>+<kbd>T</kbd> — kèm chế độ đơn sắc <code>--color never</code>.</p>
-      </article>
-      <article class="tile">
-        <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="18" cy="17" r="2"/></svg></div>
-        <h3>Chỉnh Policy &amp; Tạo nhóm ngay trong TUI</h3>
-        <p>Bật/tắt <code>sameMajor</code>, chọn mức <code>patch/minor/major</code>, bỏ qua bản mới và đặt độ ưu tiên <code>0–9</code> ngay trong Chi tiết; lưu nhóm riêng với <kbd>Shift</kbd>+<kbd>G</kbd>.</p>
-      </article>
-      <article class="tile">
-        <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></div>
-        <h3>Nhật ký giao dịch, Rollback &amp; Khôi phục</h3>
-        <p>Khóa tài nguyên xuyên tiến trình, nâng cấp PHP Portable nguyên tử kèm kiểm tra SHA-256, sửa lỗi (<kbd>E</kbd>), rollback (<kbd>X</kbd>) và khôi phục phiên gián đoạn (<kbd>R</kbd>).</p>
-      </article>
-      <article class="tile">
-        <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
-        <h3>Che bí mật &amp; Cảnh báo nâng MAJOR</h3>
-        <p>Tự động ẩn token, mật khẩu URL và <code>npm_*</code> trong log và JSON. Nhấn <kbd>A</kbd> sẽ hiện bảng xác nhận khi kế hoạch có bản nâng <code>MAJOR</code>.</p>
-      </article>
-    </div>
-  </div>
-</section>
-
-<section id="keys" class="band" aria-labelledby="keys-title">
-  <div class="wrap">
-    <div class="section-head">
-      <div class="kicker">Thao tác bàn phím</div>
-      <h2 id="keys-title">Mọi tác vụ chỉ cách một phím bấm.</h2>
-      <p>Hỗ trợ đầy đủ chuột — bấm trực tiếp vào tab, dòng công cụ, nút lọc và khung Điều khiển bất cứ lúc nào.</p>
-    </div>
-    <div class="keys">
-      <div class="key"><span>Chuyển các thẻ chính</span><span class="k"><kbd>F1</kbd><i>–</i><kbd>F5</kbd></span></div>
-      <div class="key"><span>Cập nhật mục trỏ / chọn / tất cả</span><span class="k"><kbd>U</kbd><kbd>N</kbd><kbd>A</kbd></span></div>
-      <div class="key"><span>Xem trước &amp; chọn từng mục kế hoạch</span><span class="k"><kbd>P</kbd></span></div>
-      <div class="key"><span>Tìm / lọc / sắp xếp / đổi nhóm</span><span class="k"><kbd>/</kbd><kbd>V</kbd><kbd>O</kbd><kbd>g</kbd></span></div>
-      <div class="key"><span>Lưu danh sách chọn thành nhóm mới</span><span class="k"><kbd>Shift</kbd><i>+</i><kbd>G</kbd></span></div>
-      <div class="key"><span>Chi tiết công cụ &amp; chỉnh policy</span><span class="k"><kbd>Enter</kbd><i>/</i><kbd>I</kbd></span></div>
-      <div class="key"><span>Chẩn đoán PATH &amp; quyền ghi thư mục</span><span class="k"><kbd>Y</kbd></span></div>
-      <div class="key"><span>Tiếp tục / thử lại / sửa / rollback</span><span class="k"><kbd>B</kbd><kbd>T</kbd><kbd>E</kbd><kbd>X</kbd></span></div>
-      <div class="key"><span>Đổi số worker song song (1–16)</span><span class="k"><kbd>+</kbd><i>/</i><kbd>-</kbd></span></div>
-      <div class="key"><span>Đổi nhanh 5 giao diện TUI</span><span class="k"><kbd>Ctrl</kbd><i>+</i><kbd>T</kbd></span></div>
-      <div class="key"><span>Cài đặt / Lịch sử / Nhật ký</span><span class="k"><kbd>S</kbd><kbd>H</kbd><kbd>D</kbd></span></div>
-      <div class="key"><span>Danh mục đầy đủ / Trợ giúp / Thoát</span><span class="k"><kbd>Z</kbd><kbd>?</kbd><kbd>Q</kbd></span></div>
-    </div>
-  </div>
-</section>
-
-<section id="faq" aria-labelledby="faq-title">
-  <div class="wrap">
-    <div class="section-head">
-      <div class="kicker">Hỏi đáp</div>
-      <h2 id="faq-title">Câu hỏi thường gặp.</h2>
-    </div>
-    <div class="faq">
-      <details open>
-        <summary>DeguEnv là gì?</summary>
-        <p>DeguEnv là trình quản lý môi trường phát triển mã nguồn mở miễn phí (giấy phép MIT) viết bằng Rust, giúp quét, chẩn đoán và cập nhật an toàn các runtime lập trình, 14 AI coding CLI và gói toàn cục qua giao diện TUI trực quan hoặc CLI xuất JSON.</p>
-      </details>
-      <details>
-        <summary>DeguEnv hỗ trợ hệ điều hành nào?</summary>
-        <p>DeguEnv hỗ trợ Windows x64 và Linux x64, chạy mượt trên Windows Terminal, PowerShell, conhost và các terminal Linux hiện đại.</p>
-      </details>
-      <details>
-        <summary>Có thể cài DeguEnv bằng npm hoặc npx chưa?</summary>
-        <p>Gói <code>npm</code> và <code>npx</code> hiện đang được chuẩn bị và sẽ sắp có. Hiện tại bạn có thể cài trực tiếp qua Cargo (<code>cargo install --git https://github.com/cmm-cmm/DeguEnv --locked</code>) hoặc biên dịch từ mã nguồn trên GitHub.</p>
-      </details>
-      <details>
-        <summary>DeguEnv hỗ trợ những công cụ AI CLI nào?</summary>
-        <p>DeguEnv theo dõi phiên bản thực tế và hỗ trợ cập nhật cho 14 AI CLI &amp; Local LLM: Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI (<code>agy</code>), Herdr, Gemini CLI, Qwen Code, OpenCode, Cline CLI, Amp CLI, Goose, Aider, Kiro CLI và Ollama.</p>
-      </details>
-      <details>
-        <summary>DeguEnv xử lý lỗi cập nhật npm trên Windows như thế nào?</summary>
-        <p>DeguEnv gọi trực tiếp <code>node.exe &lt;npm-cli.js&gt;</code> thay vì <code>cmd.exe</code>, cô lập thư mục chạy khỏi <code>.npmrc</code> cục bộ, tự dọn thư mục tạm trước và sau khi lỗi, dùng npm đi kèm Node khi tự cập nhật npm, và không bao giờ nâng quyền Admin vào thư mục npm của người dùng để lệnh <code>npm</code> thủ công luôn ổn định.</p>
-      </details>
-      <details>
-        <summary>Khi công cụ hệ thống thiếu quyền ghi trên Windows (như Composer) thì sao?</summary>
-        <p>Khi gặp lỗi <code>Permission denied</code> ở thư mục hệ thống như <code>C:\ProgramData</code>, DeguEnv tự động mở hộp thoại UAC chính thức của Windows để bạn xác nhận nâng quyền Administrator, thu đủ log và xác minh lại phiên bản mới.</p>
-      </details>
-      <details>
-        <summary>Tính năng Project Environment Doctor (<code>deguenv --doctor</code>) dùng để làm gì?</summary>
-        <p>Đặt tệp <code>.deguenv.json</code> khai báo phiên bản runtime yêu cầu ở gốc dự án (ví dụ <code>rust &gt;=1.89.0</code>, <code>node &gt;=20.0.0</code>, <code>python &gt;=3.12.0</code>) và chạy <code>deguenv --doctor</code> hoặc <code>deguenv --doctor --json</code>. Trả mã <code>0</code> nếu đạt và <code>1</code> nếu thiếu hoặc lệch phiên bản.</p>
-      </details>
-      <details>
-        <summary>Giao diện TUI có bao nhiêu theme và ngôn ngữ?</summary>
-        <p>Có 5 bộ giao diện màu (Obsidian, Sáng, Midnight, Forest, Warm Dark) cùng chế độ đơn sắc (<code>--color never</code>), đổi nhanh bằng <kbd>Ctrl</kbd>+<kbd>T</kbd> hoặc trong Cài đặt (<kbd>S</kbd>). Hỗ trợ đầy đủ Tiếng Việt và Tiếng Anh.</p>
-      </details>
-    </div>
-  </div>
-</section>
-
-<section class="band final" aria-labelledby="final-title">
-  <div class="wrap">
-    <div class="kicker">Dùng thử an toàn</div>
-    <h2 id="final-title">Giữ mọi runtime và AI CLI luôn đồng bộ.</h2>
-    <p class="lead" style="margin:0 auto">Cài bằng Cargo và khởi chạy chế độ demo cô lập trước khi chạm tới bất kỳ gói nào trên máy.</p>
-    <div class="cmd">
-      <pre><span class="p">&gt; </span>cargo install --git https://github.com/cmm-cmm/DeguEnv --locked
-<span class="p">&gt; </span>deguenv --demo</pre>
-    </div>
-    <div class="cta">
-      <a class="btn btn-primary" href="#install">Hướng dẫn cài đặt</a>
-      <a class="btn btn-ghost" href="https://github.com/cmm-cmm/DeguEnv">Xem trên GitHub</a>
-    </div>
-    <p class="updated">DeguEnv v0.2.0 · Giấy phép MIT · Sản phẩm của <a href="https://konexforge.com/">KonexForge</a></p>
-  </div>
-</section>
+  </section>
 </main>
 
-<footer>
-  <div class="wrap">
-    <div><strong>DeguEnv</strong> — Universal Development Environment Manager · <a href="https://konexforge.com/">KonexForge</a></div>
-    <nav aria-label="Chân trang">
-      <a href="https://github.com/cmm-cmm/DeguEnv">GitHub</a>
-      <a href="https://github.com/cmm-cmm/DeguEnv/blob/main/CHANGELOG.md">Nhật ký thay đổi</a>
-      <a href="https://github.com/cmm-cmm/DeguEnv/blob/main/SECURITY.md">Bảo mật</a>
-      <a href="/llms.txt">llms.txt</a>
-      <a href="/llms-full.txt">llms-full.txt</a>
-      <a href="/" hreflang="en" lang="en">English</a>
-    </nav>
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-row">
+      <div><strong>DeguEnv v0.2.0</strong> · Giấy phép MIT · Sản phẩm của <a href="https://konexforge.com/">KonexForge</a></div>
+      <nav class="footer-links" aria-label="Chân trang">
+        <a href="https://github.com/cmm-cmm/DeguEnv">GitHub</a>
+        <a href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Phát hành</a>
+        <a href="https://github.com/cmm-cmm/DeguEnv/blob/main/CHANGELOG.md">Nhật ký thay đổi</a>
+        <a href="https://github.com/cmm-cmm/DeguEnv/blob/main/SECURITY.md">Bảo mật</a>
+        <a href="/llms.txt">llms.txt</a>
+        <a href="/llms-full.txt">llms-full.txt</a>
+        <a href="/" hreflang="en" lang="en">English</a>
+      </nav>
+    </div>
   </div>
 </footer>
 </body>

@@ -1,104 +1,271 @@
-// DeguEnv website: install tabs, copy buttons, interactive 5-theme TUI preview,
-// and hash-preserving EN/VI language switcher. Works cleanly without JS.
+/* DeguEnv interactive site controls — zero external dependencies */
 (function () {
   "use strict";
+
+  var isVi = (document.documentElement.lang || "en").toLowerCase().indexOf("vi") === 0;
+
+  /* 1. Site Dark / Light theme toggle */
   var root = document.documentElement;
-  root.classList.remove("no-js");
-  root.classList.add("js");
-
-  // Detect Linux vs Windows to select the matching install tab by default.
-  var platform = ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || "").toLowerCase();
-  var isLinux = /linux|x11/.test(platform) && !/android/.test(platform);
-
-  var tablist = document.querySelector("[data-tabs]");
-  if (tablist) {
-    var tabs = Array.prototype.slice.call(tablist.querySelectorAll("[role=tab]"));
-    var select = function (tab, focus) {
-      tabs.forEach(function (other) {
-        var on = other === tab;
-        other.setAttribute("aria-selected", on ? "true" : "false");
-        other.tabIndex = on ? 0 : -1;
-        var panel = document.getElementById(other.getAttribute("aria-controls"));
-        if (panel) panel.hidden = !on;
-      });
-      if (focus) tab.focus();
-    };
-    tabs.forEach(function (tab, index) {
-      tab.addEventListener("click", function () {
-        select(tab, false);
-        if (history.replaceState) history.replaceState(null, "", "#" + tab.dataset.hash);
-      });
-      tab.addEventListener("keydown", function (event) {
-        var next = null;
-        if (event.key === "ArrowRight") next = tabs[(index + 1) % tabs.length];
-        else if (event.key === "ArrowLeft") next = tabs[(index - 1 + tabs.length) % tabs.length];
-        else if (event.key === "Home") next = tabs[0];
-        else if (event.key === "End") next = tabs[tabs.length - 1];
-        if (next) { event.preventDefault(); select(next, true); }
-      });
-    });
-    var byHash = function (hash) {
-      for (var i = 0; i < tabs.length; i++) if (tabs[i].dataset.hash === hash) return tabs[i];
-      return null;
-    };
-    var wanted = byHash(location.hash.slice(1)) || byHash(isLinux ? "install-linux" : "install-cargo") || tabs[0];
-    select(wanted, false);
-    document.addEventListener("click", function (event) {
-      var link = event.target.closest && event.target.closest("a[href^='#install-']");
-      var tab = link && byHash(link.getAttribute("href").slice(1));
-      if (tab) { select(tab, false); }
+  var themeToggle = document.getElementById("site-theme-toggle");
+  function applySiteTheme(mode) {
+    if (mode === "light") {
+      root.setAttribute("data-site-theme", "light");
+    } else {
+      root.removeAttribute("data-site-theme");
+    }
+    if (themeToggle) {
+      themeToggle.textContent = mode === "light" ? "☾" : "☀";
+      themeToggle.setAttribute(
+        "aria-label",
+        mode === "light"
+          ? (isVi ? "Chuyển sang giao diện tối" : "Switch to dark theme")
+          : (isVi ? "Chuyển sang giao diện sáng" : "Switch to light theme")
+      );
+    }
+  }
+  var savedTheme = null;
+  try { savedTheme = localStorage.getItem("deguenv-site-theme"); } catch (_) {}
+  if (savedTheme === "light" || savedTheme === "dark") {
+    applySiteTheme(savedTheme);
+  } else {
+    applySiteTheme("dark");
+  }
+  if (themeToggle) {
+    themeToggle.addEventListener("click", function () {
+      var next = root.getAttribute("data-site-theme") === "light" ? "dark" : "light";
+      applySiteTheme(next);
+      try { localStorage.setItem("deguenv-site-theme", next); } catch (_) {}
     });
   }
 
-  // Interactive 5-theme switcher for the hero TUI showcase
-  var shell = document.querySelector("[data-tui-shell]");
-  var themeButtons = Array.prototype.slice.call(document.querySelectorAll("[data-theme-pick]"));
-  if (shell && themeButtons.length) {
-    themeButtons.forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        var theme = btn.getAttribute("data-theme-pick");
-        shell.setAttribute("data-tui-theme", theme);
-        themeButtons.forEach(function (other) {
-          other.setAttribute("aria-pressed", other === btn ? "true" : "false");
-        });
-      });
-    });
-  }
+  /* 2. Hero Quick Command Switcher */
+  var cmdModes = document.querySelectorAll(".cmd-mode[data-cmd-key]");
+  var cmdStageCode = document.getElementById("hero-cmd-code");
+  var cmdStagePrompt = document.getElementById("hero-cmd-prompt");
+  var cmdStageNote = document.getElementById("hero-cmd-note");
+  var cmdCopyBtn = document.getElementById("hero-cmd-copy");
 
-  // Keep section hash when switching between English and Vietnamese pages
-  Array.prototype.forEach.call(document.querySelectorAll(".lang a, a[hreflang]"), function (link) {
-    link.addEventListener("click", function () {
-      var hash = location.hash;
-      var selected = document.querySelector("[role=tab][aria-selected=true]");
-      var install = document.getElementById("install");
-      if ((!hash || hash === "#install") && selected && install && install.getBoundingClientRect().top < window.innerHeight) {
-        hash = "#" + selected.dataset.hash;
+  var heroCmds = {
+    cargo: {
+      prompt: ">",
+      text: "cargo install --git https://github.com/cmm-cmm/DeguEnv --locked"
+    },
+    demo: {
+      prompt: ">",
+      text: "deguenv --demo --color always"
+    },
+    doctor: {
+      prompt: ">",
+      text: "deguenv --doctor --json"
+    },
+    npm: {
+      comingSoon: true,
+      note: isVi
+        ? "Gói npm / npx hiện sắp có — chưa phát hành lệnh cài đặt chính thức."
+        : "npm / npx packages are coming soon — intentionally left unpublished for now."
+    }
+  };
+
+  function selectHeroCmd(key) {
+    var cfg = heroCmds[key] || heroCmds.cargo;
+    cmdModes.forEach(function (btn) {
+      btn.setAttribute("aria-selected", btn.getAttribute("data-cmd-key") === key ? "true" : "false");
+    });
+    if (cfg.comingSoon) {
+      if (cmdStagePrompt) cmdStagePrompt.hidden = true;
+      if (cmdStageCode) cmdStageCode.hidden = true;
+      if (cmdCopyBtn) cmdCopyBtn.hidden = true;
+      if (cmdStageNote) {
+        cmdStageNote.hidden = false;
+        cmdStageNote.textContent = cfg.note;
       }
-      if (hash) link.setAttribute("href", link.getAttribute("href").split("#")[0] + hash);
+    } else {
+      if (cmdStageNote) cmdStageNote.hidden = true;
+      if (cmdStagePrompt) {
+        cmdStagePrompt.hidden = false;
+        cmdStagePrompt.textContent = cfg.prompt + " ";
+      }
+      if (cmdStageCode) {
+        cmdStageCode.hidden = false;
+        cmdStageCode.textContent = cfg.text;
+      }
+      if (cmdCopyBtn) {
+        cmdCopyBtn.hidden = false;
+        cmdCopyBtn.setAttribute("data-copy-text", cfg.text);
+        cmdCopyBtn.removeAttribute("data-copied");
+        cmdCopyBtn.textContent = isVi ? "Sao chép" : "Copy";
+      }
+    }
+  }
+  cmdModes.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      selectHeroCmd(btn.getAttribute("data-cmd-key"));
     });
   });
 
-  // Copy buttons for every .cmd block (strips .p prompts and .c comment spans)
-  var label = document.documentElement.lang === "vi" ? ["Chép", "Đã chép"] : ["Copy", "Copied"];
-  Array.prototype.forEach.call(document.querySelectorAll(".cmd"), function (box) {
-    var pre = box.querySelector("pre");
-    if (!pre || !navigator.clipboard) return;
-    var button = document.createElement("button");
-    button.type = "button";
-    button.className = "copy";
-    button.textContent = label[0];
-    button.setAttribute("aria-label", label[0] + ": " + pre.textContent.trim().split("\n")[0]);
-    button.addEventListener("click", function () {
-      var copy = pre.cloneNode(true);
-      Array.prototype.forEach.call(copy.querySelectorAll(".p, .c"), function (node) { node.remove(); });
-      var text = copy.textContent.split("\n").map(function (line) { return line.replace(/\s+$/, ""); })
-        .filter(function (line) { return line.length; }).join("\n");
-      navigator.clipboard.writeText(text).then(function () {
-        button.textContent = label[1];
-        button.setAttribute("data-done", "");
-        setTimeout(function () { button.textContent = label[0]; button.removeAttribute("data-done"); }, 1800);
+  /* 3. Copy helper */
+  function bindCopy(btn) {
+    btn.addEventListener("click", function () {
+      var text = btn.getAttribute("data-copy-text") || "";
+      if (!text) return;
+      var done = function () {
+        btn.setAttribute("data-copied", "true");
+        btn.textContent = isVi ? "Đã chép" : "Copied";
+        window.setTimeout(function () {
+          btn.removeAttribute("data-copied");
+          btn.textContent = isVi ? "Sao chép" : "Copy";
+        }, 1600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () {});
+      }
+    });
+  }
+  document.querySelectorAll("[data-copy-text]").forEach(bindCopy);
+
+  /* 4. Interactive Runtime Workbench */
+  var wbModes = document.querySelectorAll(".wb-mode[data-wb-mode]");
+  var wbPanels = document.querySelectorAll("[data-wb-panel]");
+  var wbThemesBar = document.getElementById("wb-themes-bar");
+  wbModes.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var target = btn.getAttribute("data-wb-mode");
+      wbModes.forEach(function (b) {
+        b.setAttribute("aria-selected", b === btn ? "true" : "false");
+      });
+      wbPanels.forEach(function (panel) {
+        panel.hidden = panel.getAttribute("data-wb-panel") !== target;
+      });
+      if (wbThemesBar) {
+        wbThemesBar.style.display = target === "tui" ? "inline-flex" : "none";
+      }
+    });
+  });
+
+  var tuiFrame = document.getElementById("wb-tui-frame");
+  var tuiThemeBtns = document.querySelectorAll(".wb-theme[data-tui-theme]");
+  tuiThemeBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var t = btn.getAttribute("data-tui-theme");
+      if (tuiFrame) tuiFrame.setAttribute("data-tui-theme", t);
+      tuiThemeBtns.forEach(function (b) {
+        b.setAttribute("aria-pressed", b === btn ? "true" : "false");
       });
     });
-    box.appendChild(button);
   });
+
+  var tuiGroupBtns = document.querySelectorAll(".tui-grp[data-tui-group]");
+  var tuiRows = document.querySelectorAll(".tui-item[data-group]");
+  var detailName = document.getElementById("dt-name");
+  var detailAdapter = document.getElementById("dt-adapter");
+  var detailCmd = document.getElementById("dt-cmd");
+  var detailGuard = document.getElementById("dt-guard");
+
+  function selectTuiRow(row) {
+    if (!row) return;
+    tuiRows.forEach(function (r) { r.classList.remove("selected"); });
+    row.classList.add("selected");
+    if (detailName) detailName.textContent = row.getAttribute("data-title") || "";
+    if (detailAdapter) detailAdapter.textContent = row.getAttribute("data-adapter") || "";
+    if (detailCmd) detailCmd.textContent = row.getAttribute("data-cmd") || "";
+    if (detailGuard) detailGuard.textContent = row.getAttribute("data-guard") || "";
+  }
+  tuiRows.forEach(function (row) {
+    row.addEventListener("click", function () { selectTuiRow(row); });
+  });
+
+  tuiGroupBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var grp = btn.getAttribute("data-tui-group");
+      tuiGroupBtns.forEach(function (b) {
+        b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+      });
+      var firstVisible = null;
+      tuiRows.forEach(function (row) {
+        var match = grp === "all" || row.getAttribute("data-group") === grp;
+        row.hidden = !match;
+        if (match && !firstVisible) firstVisible = row;
+      });
+      if (firstVisible) selectTuiRow(firstVisible);
+    });
+  });
+
+  /* Live 4-stage sub-stage progress simulation */
+  var simBtn = document.getElementById("sim-run-btn");
+  var simFill = document.getElementById("sim-fill");
+  var simStage = document.getElementById("sim-stage");
+  var simPct = document.getElementById("sim-pct");
+  var simTimer = null;
+
+  if (simBtn && simFill && simStage && simPct) {
+    var stages = isVi
+      ? [
+          { label: "Đang tải gói...", pct: 34 },
+          { label: "Kiểm tra SHA-256...", pct: 66 },
+          { label: "Đang cài đặt...", pct: 89 },
+          { label: "Xác minh phiên bản...", pct: 99 },
+          { label: "Hoàn tất · đã xác minh", pct: 100 }
+        ]
+      : [
+          { label: "Downloading...", pct: 34 },
+          { label: "Verifying file...", pct: 66 },
+          { label: "Installing...", pct: 89 },
+          { label: "Verify binary...", pct: 99 },
+          { label: "Verified · up to date", pct: 100 }
+        ];
+
+    simBtn.addEventListener("click", function () {
+      if (simTimer) window.clearTimeout(simTimer);
+      simBtn.disabled = true;
+      var i = 0;
+      function step() {
+        var s = stages[i];
+        simStage.textContent = s.label;
+        simPct.textContent = s.pct + "%";
+        simFill.style.width = s.pct + "%";
+        i += 1;
+        if (i < stages.length) {
+          simTimer = window.setTimeout(step, 520);
+        } else {
+          simTimer = window.setTimeout(function () {
+            simBtn.disabled = false;
+          }, 400);
+        }
+      }
+      step();
+    });
+  }
+
+  /* 5. Interactive Ecosystem Explorer */
+  var ecoPills = document.querySelectorAll(".fpill[data-eco-filter]");
+  var ecoSearch = document.getElementById("eco-search");
+  var ecoCards = document.querySelectorAll(".tool-card[data-cat]");
+  var ecoEmpty = document.getElementById("eco-empty");
+  var activeCat = "all";
+
+  function filterEco() {
+    var q = ecoSearch ? ecoSearch.value.trim().toLowerCase() : "";
+    var visible = 0;
+    ecoCards.forEach(function (card) {
+      var catOk = activeCat === "all" || card.getAttribute("data-cat") === activeCat;
+      var textOk = !q || card.textContent.toLowerCase().indexOf(q) !== -1;
+      var show = catOk && textOk;
+      card.hidden = !show;
+      if (show) visible += 1;
+    });
+    if (ecoEmpty) ecoEmpty.hidden = visible > 0;
+  }
+
+  ecoPills.forEach(function (pill) {
+    pill.addEventListener("click", function () {
+      activeCat = pill.getAttribute("data-eco-filter");
+      ecoPills.forEach(function (p) {
+        p.setAttribute("aria-pressed", p === pill ? "true" : "false");
+      });
+      filterEco();
+    });
+  });
+  if (ecoSearch) {
+    ecoSearch.addEventListener("input", filterEco);
+  }
 })();
