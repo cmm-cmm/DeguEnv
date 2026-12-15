@@ -448,7 +448,6 @@ pub fn run_with_env(
         .args(args)
         .env("NO_COLOR", "1")
         .env("FORCE_COLOR", "0")
-        .env("CI", "1")
         .env("npm_config_progress", "false")
         .env("npm_config_audit", "false")
         .env("npm_config_fund", "false")
@@ -457,6 +456,11 @@ pub fn run_with_env(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    if program.eq_ignore_ascii_case("copilot") {
+        process.env_remove("CI");
+    } else {
+        process.env("CI", "1");
+    }
     if let Some(cwd) = cwd {
         process.current_dir(cwd);
     }

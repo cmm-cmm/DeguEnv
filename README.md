@@ -61,8 +61,9 @@ cargo install --path . --locked
 
 | Source | Tools & Runtimes |
 | --- | --- |
+| **AI CLIs & Local LLMs** | Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI (`agy`), Gemini CLI, Qwen Code, OpenCode, Herdr, Cline CLI, Amp CLI, Goose, Aider, Kiro CLI, Ollama |
 | **Core Runtimes** | Rust (`rustup`), Node.js (WinGet/Volta/fnm/Scoop/Choco), Python (`pymanager`/uv/pyenv/WinGet/Scoop/Choco), Go, C/C++ (GCC/MSYS2, Clang/LLVM, CMake), Java JDK, .NET SDK, Bun, Deno, Composer, Flutter SDK, Ruby, Zig |
-| **Built-in / Shell / DevOps** | Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI, Herdr, Git, Lazygit, GitHub CLI (`gh`), PowerShell 7+ (`pwsh`), Docker CLI |
+| **Shell / DevOps / VCS** | Git, Lazygit, GitHub CLI (`gh`), PowerShell 7+ (`pwsh`), Docker CLI |
 | **npm & pnpm** | Global packages, including `npm` and `pnpm self-update` |
 | **pipx & uv** | Installed Python CLI applications (`pipx`, `uv tool`) |
 | **.NET, Cargo & Homebrew** | `.NET` global tools, `Cargo` binaries, `Homebrew` formulae and casks |

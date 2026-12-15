@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Expanded AI CLI & Local LLM Support**: First-class version tracking and native/package-manager updates for `Claude Code` (live GCS/npm version check + `claude update`), `Codex CLI` (`codex update` + npm version check), `GitHub Copilot` (`copilot update` without `CI` interference + npm version check), `Antigravity CLI` (Windows & Linux manifests + `agy update`), `Gemini CLI`, `Qwen Code`, `OpenCode`, `Herdr`, `Cline CLI`, `Amp CLI`, `Goose`, `Aider`, `Kiro CLI`, and `Ollama`.
 - **Core Runtime & Environment Adapters**: Native discovery and update integration for `Rust`, `Node.js` (`OpenJS.NodeJS` & `OpenJS.NodeJS.LTS`, Volta, fnm, Scoop, Choco), `Python` (`pymanager`, uv, pyenv, WinGet, Scoop, Choco), `Go` (`go.dev/dl/?mode=json`, WinGet, Scoop, Choco), `C/C++` (`GCC` via MSYS2 `pacman`/WinLibs/Scoop/Choco, `Clang/LLVM`, `CMake`), `Java JDK` (Temurin/OpenJDK), `.NET SDK`, `PowerShell 7+`, `Docker CLI`, `Bun`, `Deno`, `Composer`, `Flutter SDK`, `Ruby`, `Zig`, and `GitHub CLI` (`gh`).
 - **5 Curated TUI Themes & Quick Switcher**: Expanded from 2 to 5 themes (`Obsidian`, `Light`, `Midnight`, `Forest`, `Warm Dark`) with live color swatch preview in Settings and instant `Ctrl+T` theme cycling.
 - **Project Environment Doctor (`--doctor`)**: Evaluates `.deguenv.json` runtime version constraints (`semver` ranges) from the current or parent directory with text and `--json` output.

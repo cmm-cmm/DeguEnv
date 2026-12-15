@@ -25,7 +25,7 @@
     "Runtimes": ["rust", "node", "python", "go", "gcc", "clang", "php", "composer", "java", "dotnet-sdk", "bun", "deno", "flutter", "ruby", "zig"],
     "C/C++": ["gcc", "clang", "cmake"],
     "DevOps & Shell": ["pwsh", "docker", "git", "gh", "lazygit"],
-    "AI CLI": ["claude", "codex", "copilot", "agy", "herdr", "npm:opencode-ai"],
+    "AI CLI": ["claude", "codex", "copilot", "agy", "gemini", "qwen", "opencode", "npm:opencode-ai", "herdr", "cline", "amp", "goose", "aider", "kiro-cli", "ollama"],
     "Git tools": ["git", "lazygit", "gh"],
     "npm": ["npm:*", "pnpm:*"]
   },

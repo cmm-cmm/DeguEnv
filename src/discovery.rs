@@ -36,67 +36,166 @@ use std::{
 struct Builtin {
     id: &'static str,
     name: &'static str,
+    group: &'static str,
     npm: Option<&'static str>,
     winget: Option<&'static str>,
-    native: bool,
+    github: Option<&'static str>,
+    native_cmd: Option<&'static str>,
 }
 
 const BUILTINS: &[Builtin] = &[
     Builtin {
         id: "claude",
         name: "Claude Code",
+        group: "AI",
         npm: Some("@anthropic-ai/claude-code"),
-        winget: None,
-        native: true,
+        winget: Some("Anthropic.ClaudeCode"),
+        github: None,
+        native_cmd: Some("update"),
     },
     Builtin {
         id: "codex",
         name: "Codex CLI",
+        group: "AI",
         npm: Some("@openai/codex"),
         winget: Some("OpenAI.Codex"),
-        native: false,
+        github: Some("openai/codex"),
+        native_cmd: Some("update"),
     },
     Builtin {
         id: "copilot",
         name: "GitHub Copilot",
+        group: "AI",
         npm: Some("@github/copilot"),
         winget: Some("GitHub.Copilot"),
-        native: true,
+        github: None,
+        native_cmd: Some("update"),
     },
     Builtin {
         id: "agy",
         name: "Antigravity CLI",
+        group: "AI",
         npm: None,
         winget: None,
-        native: false,
+        github: None,
+        native_cmd: None,
+    },
+    Builtin {
+        id: "gemini",
+        name: "Gemini CLI",
+        group: "AI",
+        npm: Some("@google/gemini-cli"),
+        winget: None,
+        github: Some("google-gemini/gemini-cli"),
+        native_cmd: None,
+    },
+    Builtin {
+        id: "qwen",
+        name: "Qwen Code",
+        group: "AI",
+        npm: Some("@qwen-code/qwen-code"),
+        winget: None,
+        github: Some("QwenLM/qwen-code"),
+        native_cmd: None,
+    },
+    Builtin {
+        id: "opencode",
+        name: "OpenCode",
+        group: "AI",
+        npm: Some("opencode-ai"),
+        winget: Some("SST.opencode"),
+        github: Some("anomalyco/opencode"),
+        native_cmd: Some("upgrade"),
     },
     Builtin {
         id: "herdr",
         name: "Herdr",
+        group: "AI",
         npm: None,
         winget: None,
-        native: true,
+        github: None,
+        native_cmd: Some("update"),
+    },
+    Builtin {
+        id: "cline",
+        name: "Cline CLI",
+        group: "AI",
+        npm: Some("cline"),
+        winget: None,
+        github: None,
+        native_cmd: None,
+    },
+    Builtin {
+        id: "amp",
+        name: "Amp CLI",
+        group: "AI",
+        npm: Some("@sourcegraph/amp"),
+        winget: None,
+        github: None,
+        native_cmd: Some("update"),
+    },
+    Builtin {
+        id: "goose",
+        name: "Goose",
+        group: "AI",
+        npm: None,
+        winget: None,
+        github: Some("block/goose"),
+        native_cmd: Some("update"),
+    },
+    Builtin {
+        id: "aider",
+        name: "Aider",
+        group: "AI",
+        npm: None,
+        winget: None,
+        github: Some("Aider-AI/aider"),
+        native_cmd: None,
+    },
+    Builtin {
+        id: "kiro-cli",
+        name: "Kiro CLI",
+        group: "AI",
+        npm: None,
+        winget: None,
+        github: None,
+        native_cmd: Some("update"),
+    },
+    Builtin {
+        id: "ollama",
+        name: "Ollama",
+        group: "AI",
+        npm: None,
+        winget: Some("Ollama.Ollama"),
+        github: Some("ollama/ollama"),
+        native_cmd: None,
     },
     Builtin {
         id: "lazygit",
         name: "Lazygit",
+        group: "CLI",
         npm: None,
         winget: Some("JesseDuffield.lazygit"),
-        native: false,
+        github: None,
+        native_cmd: None,
     },
     Builtin {
         id: "git",
         name: "Git",
+        group: "CLI",
         npm: None,
         winget: Some("Git.Git"),
-        native: false,
+        github: None,
+        native_cmd: None,
     },
     Builtin {
         id: "gh",
         name: "GitHub CLI",
+        group: "CLI",
         npm: None,
         winget: Some("GitHub.cli"),
-        native: false,
+        github: None,
+        native_cmd: None,
     },
 ];
 
@@ -515,7 +614,7 @@ impl Scanner<'_> {
         winget: Option<&Inventory>,
         agent: &ureq::Agent,
     ) -> Tool {
-        let mut tool = Tool::new(builtin.id, builtin.name, "CLI", UNKNOWN);
+        let mut tool = Tool::new(builtin.id, builtin.name, builtin.group, UNKNOWN);
         let Some(path) = resolved_path
             .map(Path::to_path_buf)
             .or_else(|| find(builtin.id))
@@ -555,8 +654,14 @@ impl Scanner<'_> {
             && (normalized.contains("\\openai\\codex\\bin\\")
                 || normalized.contains("\\windowsapps\\openai.codex"))
         {
-            tool.manager = "Codex app".into();
-            tool.detail = "CLI đi kèm ứng dụng Codex.".into();
+            if self.cli_has_subcommand("codex", &["update"]) {
+                native(&mut tool, "update");
+                tool.detail = "Codex CLI · trình cập nhật tích hợp (`codex update`).".into();
+            } else {
+                tool.manager = "Codex app".into();
+                tool.status = Status::Managed;
+                tool.detail = "CLI đi kèm ứng dụng Codex.".into();
+            }
         } else if builtin.id == "copilot" && normalized.contains("\\copilot-shim\\") {
             native(&mut tool, "update");
         } else if normalized.contains("\\scoop\\") && find("scoop").is_some() {
@@ -586,11 +691,12 @@ impl Scanner<'_> {
             ]);
             tool.pin = Some([command.as_slice(), &cmd(&["--version", "{version}"])].concat());
             ready(&mut tool, "winget", command);
+            tool.resource = "winget".into();
             tool.latest.clone_from(latest);
             tool.status = status(&tool.current, latest);
             tool.detail = format!("WinGet · {id}");
-        } else if builtin.native {
-            native(&mut tool, "update");
+        } else if let Some(sub) = builtin.native_cmd {
+            native(&mut tool, sub);
         } else if builtin.id == "agy" {
             tool.manager = "auto".into();
             tool.detail = "Antigravity có updater nền.".into();
@@ -604,14 +710,17 @@ impl Scanner<'_> {
             {
                 native(&mut tool, action);
             }
-            if cfg!(windows) && matches!(env::consts::ARCH, "x86_64" | "aarch64") {
+            if matches!(env::consts::OS, "windows" | "linux")
+                && matches!(env::consts::ARCH, "x86_64" | "aarch64")
+            {
+                let os = if cfg!(windows) { "windows" } else { "linux" };
                 let arch = if cfg!(target_arch = "aarch64") {
                     "arm64"
                 } else {
                     "amd64"
                 };
                 let url = format!(
-                    "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/windows_{arch}.json"
+                    "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/{os}_{arch}.json"
                 );
                 match self.metadata(&url, || {
                     let value = get_json(agent, &url)?;
@@ -638,11 +747,83 @@ impl Scanner<'_> {
                 }
             }
         } else {
+            tool.manager = "system".into();
+            tool.status = Status::Managed;
             tool.detail = "Chưa xác định được nguồn cài; có thể khai báo customTools.".into();
         }
-        let versions = vec![tool.latest.clone()];
+        // Enrich native/standalone AI CLIs with exact upstream latest versions
+        if tool.latest == UNKNOWN {
+            if builtin.id == "claude" {
+                let gcs_url = "https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/latest";
+                if let Ok((meta, stale)) = self.metadata(gcs_url, || {
+                    let mut response = agent.get(gcs_url).call()?;
+                    let body = response
+                        .body_mut()
+                        .with_config()
+                        .limit(64 * 1024)
+                        .read_to_string()?;
+                    let latest = version(body.trim())
+                        .context("Claude Code release manifest thiếu phiên bản")?;
+                    Ok((Some(latest.clone()), vec![latest]))
+                }) {
+                    tool.metadata_stale = stale;
+                    if let Some(latest) = meta.latest {
+                        apply_upstream_latest(&mut tool, latest);
+                    }
+                }
+            }
+            if tool.latest == UNKNOWN
+                && let Some(pkg_name) = builtin.npm
+            {
+                let key = format!("builtin-npm:{pkg_name}");
+                if let Ok((meta, stale)) = self.metadata(&key, || {
+                    node_http_metadata(agent, "https://registry.npmjs.org", pkg_name, false)
+                }) {
+                    tool.metadata_stale = stale;
+                    if let Some(latest) = meta.latest {
+                        apply_upstream_latest(&mut tool, latest);
+                    }
+                }
+            }
+            if tool.latest == UNKNOWN
+                && let Some(repo) = builtin.github
+            {
+                let url = format!("https://api.github.com/repos/{repo}/releases/latest");
+                if let Ok((meta, stale)) = self.metadata(&url, || {
+                    let value = get_json(agent, &url)?;
+                    let tag = value["tag_name"]
+                        .as_str()
+                        .and_then(version)
+                        .context("GitHub release thiếu tag_name")?;
+                    Ok((Some(tag.clone()), vec![tag]))
+                }) {
+                    tool.metadata_stale = stale;
+                    if let Some(latest) = meta.latest {
+                        apply_upstream_latest(&mut tool, latest);
+                    }
+                }
+            }
+        }
+        let versions = if tool.latest != UNKNOWN {
+            vec![tool.latest.clone()]
+        } else {
+            Vec::new()
+        };
         tool.apply_policy(&self.config.policy(&tool.id), versions);
         tool
+    }
+
+    fn cli_has_subcommand(&self, exe: &str, targets: &[&str]) -> bool {
+        let Ok(output) = self.run(&cmd(&[exe, "--help"])) else {
+            return false;
+        };
+        let Ok(help) = output.checked() else {
+            return false;
+        };
+        help.lines()
+            .filter(|line| line.starts_with(char::is_whitespace))
+            .filter_map(|line| line.split_whitespace().next())
+            .any(|token| targets.contains(&token))
     }
 
     fn package(&self, inventory: &Inventory, package: &Package, agent: &ureq::Agent) -> Tool {
@@ -1146,7 +1327,12 @@ impl Scanner<'_> {
                 if !self.config.disabled(builtin.id)
                     && !tools.iter().any(|tool| tool.id == builtin.id)
                 {
-                    tools.push(missing(Tool::new(builtin.id, builtin.name, "CLI", UNKNOWN)));
+                    tools.push(missing(Tool::new(
+                        builtin.id,
+                        builtin.name,
+                        builtin.group,
+                        UNKNOWN,
+                    )));
                 }
             }
         }
@@ -1178,6 +1364,15 @@ fn cached(latest: Option<String>, versions: Vec<String>) -> Cached {
         fetched_at: chrono::Utc::now().timestamp(),
         latest,
         versions,
+    }
+}
+
+fn apply_upstream_latest(tool: &mut Tool, latest: String) {
+    tool.latest = latest;
+    if tool.update.is_some() {
+        tool.status = status(&tool.current, &tool.latest);
+    } else if compare(&tool.current, &tool.latest).is_some_and(|ord| ord != Ordering::Less) {
+        tool.status = Status::Current;
     }
 }
 
