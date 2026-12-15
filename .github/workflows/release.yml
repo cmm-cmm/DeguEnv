@@ -1,9 +1,8 @@
 name: Release
 
+# Temporarily set to manual trigger only (re-enable push tags when ready)
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: write

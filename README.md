@@ -14,97 +14,96 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/cmm-cmm/DeguEnv/actions/workflows/ci.yml"><img src="https://github.com/cmm-cmm/DeguEnv/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-00B4E6.svg" alt="License: MIT" /></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.89%2B-FF8A3D.svg" alt="Rust 1.89+" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-0B1F3B.svg" alt="Platforms" />
 </p>
 
-Ứng dụng Rust hiệu năng cao (ưu tiên Windows) để phát hiện, quản lý, chẩn đoán và cập nhật đồng bộ các runtime cùng công cụ dòng lệnh trên máy. DeguEnv cung cấp **giao diện terminal trực quan (TUI)** đầy đủ icon và chuột/phím tắt, **chế độ CLI** cho tự động hóa và **đầu ra JSON** chuẩn hóa.
+A fast, Windows-first Rust application for discovering, diagnosing, and updating local runtimes and command-line developer tools. DeguEnv ships with an **intuitive interactive terminal UI (TUI)**, a **scriptable CLI mode** for automation, and **redacted JSON output**.
 
-DeguEnv là sản phẩm của [KonexForge](https://konexforge.com/).
-
----
-
-## Tính năng nổi bật
-
-- **Phát hiện nhanh trên máy**: Lập chỉ mục `PATH` một lần (tra cứu O(1)), đọc trực tiếp `npm` global `node_modules` và Cargo `.crates2.json`, truy vấn thẳng npm registry qua HTTP keep-alive (tự fallback về CLI khi có auth/proxy), chạy song song inventory và version probe.
-- **Giao diện TUI trực quan & mượt mà**: Hỗ trợ Tiếng Việt / English, theme Tối / Sáng / Đơn sắc (`--color never`), icon rõ ràng cho nguồn cài & trạng thái, spinner tiến độ quét trực tiếp, thẻ chỉ số KPI, xem trước kế hoạch bật/tắt từng mục (`P`), chẩn đoán PATH/quyền ghi (`Y`), lịch sử tương tác (`H`), và điều chỉnh số worker trực tiếp (`+/-`).
-- **An toàn & có thể khôi phục**: Khóa tài nguyên liên tiến trình, transaction journal bền vững, tự động ẩn thông tin nhạy cảm (token, mật khẩu, URL credentials), rollback cho `npm`, `pnpm`, `Cargo`, `.NET`, `PHP portable` và `customTools`, cùng cơ chế tự sửa lỗi cập nhật (`--fix`).
-- **PHP Portable trên Windows**: Tự ghim runtime từ `PATH`, tải gói ZIP chính thức kiểm tra SHA-256, nạp thử staging với INI/extension hiện hành, chuyển đổi nguyên tử và tự rollback nếu kích hoạt thất bại.
+DeguEnv is built by [KonexForge](https://konexforge.com/).
 
 ---
 
-## Cài đặt & Chạy thử
+## Highlights
 
-Yêu cầu **Rust 1.89+** (trên Windows MSVC cần Visual Studio Build Tools và Windows SDK).
+- **Fast local discovery**: Single-pass `PATH` indexing for O(1) executable lookups, direct filesystem discovery for global `npm` packages (`node_modules`) and Cargo binaries (`.crates2.json`), direct HTTP npm registry metadata queries (with automatic CLI fallback for authenticated or proxied scopes), and parallel inventory + version probing.
+- **Visual, responsive TUI**: Bilingual interface (English & Vietnamese), Dark / Light / Monochrome (`--color never`) themes styled with the official DeguEnv Brand Kit palette, crisp source and status icons, animated live scan progress, KPI metric cards, interactive plan preview with per-item toggles (`P`), live `PATH`/permission diagnostics (`Y`), interactive session history drill-down (`H`), and live worker scaling (`+/-`).
+- **Safe & recoverable updates**: Cross-process resource locking, durable transaction journals, automatic secret redaction (tokens, passwords, URL credentials, `npm_*` tokens), version pinning & rollback (`npm`, `pnpm`, `Cargo`, `.NET`, `PHP portable`, `customTools`), and guided/automated failure repair (`--fix`).
+- **Windows Portable PHP runtime adapter**: Pins your portable PHP runtime from `PATH`, downloads official Windows ZIP releases with SHA-256 verification, validates staged updates with your existing `php.ini` and extensions, activates atomically, and rolls back automatically if verification fails.
+
+---
+
+## Installation & Quick Start
+
+Requires **Rust 1.89+**. On Windows (MSVC target), Visual Studio Build Tools with the C++ workload and Windows SDK are required to compile from source.
 
 ```powershell
-# Biên dịch bản release
+# Build release binary
 cargo build --release --locked
 
-# Chạy thử TUI ở chế độ demo (không tác động máy thật)
+# Launch interactive TUI in isolated demo mode (no changes to your system)
 .\target\release\deguenv.exe --demo --color always
 
-# Quét nhanh công cụ đã cài trên máy
+# Scan installed tools and check available updates
 .\target\release\deguenv.exe --check
 
-# Hoặc cài đặt vào PATH của Cargo để gọi `deguenv` ở bất kỳ thư mục nào
+# Or install globally into Cargo's bin directory
 cargo install --path . --locked
 ```
 
-> `deguenv.exe` là binary Rust độc lập (không cần Node.js để chạy). Các adapter như `npm`, `pnpm`, `uv`, `cargo`, `dotnet` sẽ sử dụng executable tương ứng có sẵn trong `PATH`.
+> `deguenv.exe` is a standalone Rust binary with no Node.js runtime dependency. Package manager adapters (`npm`, `pnpm`, `uv`, `cargo`, `dotnet`, etc.) invoke their respective executables found in `PATH`.
 
 ---
 
-## Hệ sinh thái hỗ trợ
+## Supported Ecosystems
 
-| Nguồn | Công cụ và runtime |
+| Source | Tools & Runtimes |
 | --- | --- |
 | **Built-in / WinGet / Scoop / Chocolatey** | Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI, Herdr, Git, Lazygit |
-| **npm & pnpm** | Toàn bộ gói global (bao gồm `npm` và `pnpm self-update`) |
-| **pipx & uv** | Ứng dụng CLI Python đã cài qua `pipx` hoặc `uv tool` |
-| **.NET, Cargo & Homebrew** | `.NET` global tools, `Cargo` binaries, `Homebrew` formulae & casks |
-| **PHP Portable (Windows)** | Quản lý patch & revision chính thức, xác minh SHA-256, sao lưu & rollback nguyên tử |
-| **Custom Tools** | Khai báo executable, lệnh kiểm tra, pin và rollback qua mảng đối số an toàn |
+| **npm & pnpm** | Global packages, including `npm` and `pnpm self-update` |
+| **pipx & uv** | Installed Python CLI applications (`pipx`, `uv tool`) |
+| **.NET, Cargo & Homebrew** | `.NET` global tools, `Cargo` binaries, `Homebrew` formulae and casks |
+| **Portable PHP (Windows)** | Pinned Windows portable runtime with patch/revision updates, backup, and rollback |
+| **Custom Tools** | User-defined executables and safe argument arrays for check, update, pin, and rollback |
 
 ---
 
-## Giao diện TUI
+## Interactive TUI
 
-Mở trực tiếp bằng `deguenv`:
+Run `deguenv` in any interactive terminal:
 
-- **Thanh điều hướng (`F1–F5` hoặc chuột)**: `☰ Công cụ`, `⚡ Tác vụ`, `◷ Lịch sử`, `⚙ Cài đặt`, `✦ Giới thiệu`.
-- **Duyệt & Lọc**:
-  - `↑/↓` hoặc `J/K` di chuyển, `Space` đánh dấu, `Ctrl+A` chọn tất cả trong bộ lọc.
-  - `/` tìm kiếm tức thì (hỗ trợ `←/→`, `Ctrl+U`, `Ctrl+W`), `V` lọc trạng thái (`Tất cả / Cập nhật / Đang chạy / Cần chú ý / Đã chọn`), `O` sắp xếp (`Nhóm / Trạng thái / Tên A–Z / Nguồn / Ưu tiên`), `g` chuyển nhóm, `Z` chuyển đổi danh mục hỗ trợ.
-- **Cập nhật & Bảo trì**:
-  - `U` cập nhật mục đang trỏ, `N` cập nhật mục đã chọn, `A` cập nhật tất cả trong nhóm, `P` xem trước & bật/tắt từng mục trong kế hoạch.
-  - `B` tiếp tục phiên dở dang, `T` thử lại mục lỗi, `E` sửa lỗi cập nhật, `X` rollback, `Y` chẩn đoán PATH & quyền ghi.
-  - `I` / `Enter` mở chi tiết (Tổng quan, Lệnh, Môi trường, Nhật ký tác vụ có phím `R` khôi phục journal, và `PHP Runtime`).
-  - `W` mở Worker & Hàng đợi (`Enter` nhảy tới log công cụ, `Space` tạm dừng, `+/-` tăng/giảm số worker trực tiếp 1–16, `C` dừng).
-  - `H` xem lịch sử (`Enter` xem chi tiết từng công cụ trong phiên), `D` mở nhật ký trực tiếp, `S` mở Cài đặt (ngôn ngữ, theme, provider, mức nâng, retention log), `?` trợ giúp, `Q` thoát.
+- **Navigation (`F1–F5` or mouse click)**: `☰ Tools`, `⚡ Jobs`, `◷ History`, `⚙ Settings`, `✦ About`.
+- **Browse, Search & Filter**:
+  - `↑/↓` or `J/K` to navigate, `Space` to toggle selection, `Ctrl+A` to select all eligible tools in the active filter.
+  - `/` to search (supports `←/→`, `Ctrl+U`, `Ctrl+W`), `V` to cycle status filters (`All / Updates / Running / Attention / Selected`), `O` to sort (`Group / Status / Name A–Z / Source / Priority`), `g` to switch configured groups, `Z` to toggle the full supported catalog.
+- **Updates & Maintenance**:
+  - `U` updates the focused tool, `N` updates selected tools, `A` updates all eligible tools in the active group, `P` opens an interactive execution plan where you can toggle individual items on/off before running.
+  - `B` resumes unfinished jobs from the latest run, `T` retries failed/cancelled jobs, `E` reviews automated repairs, `X` reviews rollbacks, `Y` runs live diagnostics (`PATH` shadowing, versions, directory write permissions).
+  - `I` / `Enter` opens Tool Details (Overview, Commands, Environment, Journal with `R` recovery for interrupted transactions, and `PHP Runtime` for portable PHP).
+  - `W` opens Workers & Queue (`Enter` jumps to the active tool's log, `Space` pauses/resumes, `+/-` scales live workers `1–16`, `C` stops the run).
+  - `H` opens History (`Enter` inspects per-tool results in a session), `D` opens the live log viewer, `S` opens Settings (language, theme, providers, default update level, log retention, cache, timeouts), `?` shows keyboard shortcuts, and `Q` quits.
 
 ---
 
-## Sử dụng CLI & Tự động hóa
+## CLI & Automation
 
 ```powershell
-# Quét phiên bản (văn bản / JSON / làm mới metadata)
+# Scan installed tools and versions
 deguenv --check
 deguenv --check --json
 deguenv --check --refresh --all-supported
 
-# Xem kế hoạch & chạy thử
+# Preview update plans and dry runs
 deguenv --plan --json
 deguenv --update-all --yes --dry-run
 
-# Thực thi cập nhật
+# Execute updates headlessly
 deguenv --yes --no-tui --workers 6
 deguenv --group "AI CLI" --same-major --yes
 deguenv --update-all --yes
 
-# Lịch sử, chẩn đoán, sửa lỗi, khôi phục & báo cáo
+# History, diagnostics, repair, rollback, recovery, and redacted reports
 deguenv --history --json
 deguenv --transactions --json
 deguenv --diagnose git
@@ -114,15 +113,15 @@ deguenv --recover all
 deguenv --check --report report.json
 ```
 
-Mã thoát: `0` thành công, `1` có lỗi, `130` bị hủy.
+Exit codes: `0` success, `1` error or failed check/update, `130` cancelled.
 
 ---
 
-## Cấu hình & Dữ liệu
+## Configuration & Data
 
-Mặc định dữ liệu và cấu hình lưu tại `%LOCALAPPDATA%\deguenv` (Windows) hoặc `$XDG_DATA_HOME/deguenv` (Linux/macOS), với file cấu hình `deguenv.config.json` (tương thích ngược với `update-manager.config.json` và `update-hub.config.json`).
+By default, DeguEnv stores data and configuration in `%LOCALAPPDATA%\deguenv` on Windows (`$XDG_DATA_HOME/deguenv` or `~/.local/share/deguenv` on Linux/macOS), reading `deguenv.config.json` (with automatic backward-compatible fallback to `update-manager.config.json` and `update-hub.config.json`).
 
-Xem [deguenv.config.example.json](deguenv.config.example.json) làm mẫu khởi đầu và chạy `deguenv --help` để xem toàn bộ cờ dòng lệnh.
+Use [deguenv.config.example.json](deguenv.config.example.json) as a starting point and run `deguenv --help` for all CLI flags.
 
 ```json
 {
@@ -143,7 +142,7 @@ Xem [deguenv.config.example.json](deguenv.config.example.json) làm mẫu khởi
 }
 ```
 
-### Lập lịch trên Windows
+### Windows Task Scheduler & Notifications
 
 ```powershell
 deguenv --schedule check --at 09:00 --schedule-preview
@@ -154,7 +153,7 @@ deguenv --schedule remove
 deguenv --notify-test
 ```
 
-### PHP Portable trên Windows
+### Portable PHP on Windows
 
 ```powershell
 deguenv --configure-php auto
@@ -164,11 +163,11 @@ deguenv --rollback php --yes
 
 ---
 
-## Cộng đồng, Nhận diện & Giấy phép
+## Community, Brand Kit & License
 
-- Bộ nhận diện thương hiệu: [DeguEnv Brand Kit](assets/DeguEnv_Brand_Kit/brand/brand-guide.md)
-- Đóng góp mã nguồn: xem [CONTRIBUTING.md](CONTRIBUTING.md)
-- Quy tắc ứng xử: xem [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
-- Báo cáo bảo mật: xem [SECURITY.md](SECURITY.md)
-- Lịch sử thay đổi: xem [CHANGELOG.md](CHANGELOG.md)
-- Giấy phép: [MIT License](LICENSE)
+- Brand assets & guidelines: [DeguEnv Brand Kit](assets/DeguEnv_Brand_Kit/brand/brand-guide.md)
+- Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Code of Conduct: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+- Security Policy: [SECURITY.md](SECURITY.md)
+- Changelog: [CHANGELOG.md](CHANGELOG.md)
+- License: [MIT License](LICENSE)

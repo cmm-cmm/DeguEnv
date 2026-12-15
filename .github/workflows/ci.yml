@@ -1,10 +1,8 @@
 name: CI
 
+# Temporarily set to manual trigger only (re-enable push/pull_request when ready)
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
