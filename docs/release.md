@@ -67,7 +67,7 @@ npm chỉ cho cấu hình Trusted Publisher đối với gói đã tồn tại t
 
    ```bash
    for pkg in @cmm_cmm/deguenv-linux-x64 @cmm_cmm/deguenv-linux-arm64 @cmm_cmm/deguenv-win32-x64 deguenv; do
-     npm trust github "$pkg" --file release.yml --repo cmm-cmm/DeguEnv -y
+     npm trust github "$pkg" --file release.yml --repo cmm-cmm/DeguEnv --allow-publish -y
    done
    ```
 

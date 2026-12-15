@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-15
+
+### Added
+- **npm & npx Distribution**: Published the `deguenv` launcher package along with platform-specific binary packages (`@cmm_cmm/deguenv-win32-x64`, `@cmm_cmm/deguenv-linux-x64`, `@cmm_cmm/deguenv-linux-arm64`) supporting `npm install -g deguenv` and `npx deguenv --demo`.
+- **Linux ARM64 (`aarch64-unknown-linux-gnu`) Releases**: Added cross-compiled Linux ARM64 release archives (`deguenv-vX.Y.Z-linux-aarch64.tar.gz`) built on Ubuntu 22.04 (`glibc >= 2.35`).
+- **Automated npm Trusted Publishing (OIDC)**: Merging a version bump into `main` now automatically builds Windows x64, Linux x64, and Linux ARM64 binaries, publishes the GitHub Release, and publishes all 4 npm packages with provenance via GitHub Actions OIDC.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added
