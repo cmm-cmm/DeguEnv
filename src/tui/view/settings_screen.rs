@@ -126,7 +126,7 @@ pub(super) fn draw(frame: &mut Frame, ui: &mut Dashboard, area: Rect) {
         .areas(footer);
     let caption = draft.feedback.as_deref().unwrap_or_else(|| {
         if draft.dirty() {
-            t("● Có thay đổi chưa lưu", "● Unsaved changes")
+            t("• Có thay đổi chưa lưu", "• Unsaved changes")
         } else if ui.app.args.demo {
             t(
                 "Thiết lập demo lưu riêng",

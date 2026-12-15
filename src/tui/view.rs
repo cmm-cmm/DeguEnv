@@ -87,45 +87,75 @@ fn draw_layout(frame: &mut Frame, ui: &mut Dashboard) {
 }
 
 fn navigation(frame: &mut Frame, ui: &mut Dashboard, area: Rect) {
-    frame.render_widget(Block::default().style(style(TEXT).bg(SURFACE)), area);
+    frame.render_widget(Block::default().style(style(TEXT).bg(BG)), area);
     let active = ui.section();
     let language = ui.appearance().language;
-    let show_keys = area.width >= 66;
-    let show_icons = area.width >= 50;
-    let spacing = u16::from(area.width >= 35);
+    let show_keys = area.width >= 68;
+    let spacing: u16 = if area.width >= 56 { 1 } else { 0 };
     let mut x = area.x;
-    for section in Section::ALL {
+    for (idx, section) in Section::ALL.into_iter().enumerate() {
+        let is_active = active == section;
         let key = match section {
-            Section::Tools => "",
-            Section::Jobs => "W ",
-            Section::History => "H ",
-            Section::Settings => "S ",
-            Section::About => "F5 ",
+            Section::Tools => "F1",
+            Section::Jobs => "W",
+            Section::History => "H",
+            Section::Settings => "S",
+            Section::About => "F5",
         };
         let name = section.label(language);
-        let label = if show_keys {
-            format!(" {} {key}{name} ", section.icon())
-        } else if show_icons {
-            format!(" {} {name} ", section.icon())
+        let spans = if show_keys {
+            if is_active {
+                vec![
+                    emph(TEAL, " ▪ "),
+                    emph(TEXT, name),
+                    span(DIM, format!(" {key} ")),
+                ]
+            } else {
+                vec![
+                    span(DIM, format!(" {key} ")),
+                    span(MUTED, format!("{name} ")),
+                ]
+            }
+        } else if area.width >= 50 {
+            if is_active {
+                vec![emph(TEAL, " ▪ "), emph(TEXT, format!("{name} "))]
+            } else {
+                vec![span(MUTED, format!(" {name} "))]
+            }
+        } else if is_active {
+            vec![emph(TEAL, name)]
         } else {
-            name.to_owned()
+            vec![span(MUTED, name)]
         };
-        let width = (label.chars().count() as u16).min(area.right().saturating_sub(x));
+        let text_len: usize = spans.iter().map(|s| s.content.chars().count()).sum();
+        let width = (text_len as u16).min(area.right().saturating_sub(x));
         if width == 0 {
             break;
         }
         let rect = Rect { x, width, ..area };
-        let (fg, bg) = if active == section {
-            (BG, TEAL)
-        } else {
-            (MUTED, SURFACE)
-        };
-        frame.render_widget(Paragraph::new(label).style(strong(fg).bg(bg)), rect);
+        let bg = if is_active { SELECTED } else { BG };
+        frame.render_widget(
+            Paragraph::new(Line::from(spans)).style(style(TEXT).bg(bg)),
+            rect,
+        );
         ui.hits.navigation.push((rect, section));
-        x = x.saturating_add(width + spacing);
+        x = x.saturating_add(width);
+        if idx + 1 < Section::ALL.len() && spacing > 0 && x < area.right() {
+            if area.width >= 76 {
+                frame.render_widget(
+                    Paragraph::new(Line::from(span(BORDER, "│"))).style(style(BORDER).bg(BG)),
+                    Rect {
+                        x,
+                        width: 1,
+                        ..area
+                    },
+                );
+            }
+            x = x.saturating_add(spacing);
+        }
     }
     let remaining = area.right().saturating_sub(x);
-    if remaining >= 20 {
+    if remaining >= 18 {
         let badge_rect = Rect {
             x,
             width: remaining,
@@ -185,7 +215,7 @@ fn navigation(frame: &mut Frame, ui: &mut Dashboard, area: Rect) {
             }
         };
         frame.render_widget(
-            Paragraph::new(badge.right_aligned()).style(style(TEXT).bg(SURFACE)),
+            Paragraph::new(badge.right_aligned()).style(style(TEXT).bg(BG)),
             badge_rect,
         );
     }
@@ -194,8 +224,8 @@ fn navigation(frame: &mut Frame, ui: &mut Dashboard, area: Rect) {
 fn dashboard(frame: &mut Frame, ui: &mut Dashboard, area: Rect) {
     let tall = area.height >= 30;
     let wide = area.width >= 108;
-    let footer_height = if area.height >= 20 {
-        if area.width >= 94 { 4 } else { 5 }
+    let footer_height = if area.height >= 22 {
+        if area.width >= 96 { 5 } else { 6 }
     } else if area.height >= 15 {
         4
     } else {
@@ -204,10 +234,10 @@ fn dashboard(frame: &mut Frame, ui: &mut Dashboard, area: Rect) {
     let activity_height = if area.height >= 38 {
         10
     } else if tall {
-        8
-    } else if area.height >= 23 {
-        6
-    } else if area.height >= 17 {
+        7
+    } else if area.height >= 24 {
+        5
+    } else if area.height >= 19 {
         4
     } else {
         0
@@ -289,7 +319,7 @@ fn title(frame: &mut Frame, area: Rect, text: &str, context: Option<&str>, ui: &
         Layout::horizontal([Constraint::Fill(1), Constraint::Length(status_width)]).areas(top);
     frame.render_widget(
         Paragraph::new(Line::from(vec![emph(TEAL, " ▪ "), emph(TEXT, text)]))
-            .style(style(TEXT).bg(RAISED)),
+            .style(style(TEXT).bg(SURFACE)),
         name,
     );
     let mut right = vec![emph(flag, mode)];
@@ -298,7 +328,7 @@ fn title(frame: &mut Frame, area: Rect, text: &str, context: Option<&str>, ui: &
     }
     right.push(span(MUTED, " "));
     frame.render_widget(
-        Paragraph::new(Line::from(right).right_aligned()).style(style(TEXT).bg(RAISED)),
+        Paragraph::new(Line::from(right).right_aligned()).style(style(TEXT).bg(SURFACE)),
         status,
     );
     if !sub.is_empty() {
@@ -617,7 +647,7 @@ fn tools(frame: &mut Frame, area: Rect, ui: &mut Dashboard, visible: &[usize]) {
                     || (filter == Filter::Issues
                         && matches!(ui.filter, Filter::Running | Filter::Selected));
                 let (text_color, surface) = if is_active {
-                    (BG, TEAL)
+                    (TEAL, SELECTED)
                 } else {
                     (MUTED, RAISED)
                 };
@@ -633,7 +663,7 @@ fn tools(frame: &mut Frame, area: Rect, ui: &mut Dashboard, visible: &[usize]) {
                 .as_deref()
                 .unwrap_or_else(|| language.text("Nhóm", "Group"));
             let (g_fg, g_bg) = if ui.active_group.is_some() {
-                (BG, PURPLE)
+                (PURPLE, SELECTED)
             } else {
                 (MUTED, RAISED)
             };
@@ -644,7 +674,7 @@ fn tools(frame: &mut Frame, area: Rect, ui: &mut Dashboard, visible: &[usize]) {
             );
             ui.hits.group = group_pill;
             let (s_fg, s_bg) = if ui.sort != SortOrder::Default {
-                (BG, AMBER)
+                (AMBER, SELECTED)
             } else {
                 (MUTED, RAISED)
             };
@@ -657,7 +687,7 @@ fn tools(frame: &mut Frame, area: Rect, ui: &mut Dashboard, visible: &[usize]) {
             );
             ui.hits.sort = sort_pill;
             let (c_fg, c_bg) = if ui.all_supported {
-                (BG, TEAL)
+                (TEAL, SELECTED)
             } else {
                 (MUTED, RAISED)
             };
@@ -715,7 +745,7 @@ fn tools(frame: &mut Frame, area: Rect, ui: &mut Dashboard, visible: &[usize]) {
                     || (filter == Filter::Issues
                         && matches!(ui.filter, Filter::Running | Filter::Selected));
                 let (text_color, surface) = if is_active {
-                    (BG, TEAL)
+                    (TEAL, SELECTED)
                 } else {
                     (MUTED, RAISED)
                 };
@@ -1312,27 +1342,67 @@ fn actions(frame: &mut Frame, area: Rect, ui: &mut Dashboard, visible: &[usize])
         .tools
         .iter()
         .any(|tool| ui.in_group(tool) && ui.selected.contains(&tool.id));
-    let show_extra = area.height >= 3;
-    let rows = if area.width >= 94 || !show_extra {
+
+    let bordered_dock = area.height >= 5;
+    let rows: u16 = if area.width >= 96 || area.height < 4 {
         1
     } else {
         2
     };
-    let [status_area, buttons, hint] = Layout::vertical([
-        Constraint::Length(u16::from(show_extra)),
-        Constraint::Length(rows),
-        Constraint::Fill(1),
-    ])
-    .areas(area);
-    if show_extra {
+
+    let (status_area, buttons_area, divider_area, hint_area) = if bordered_dock {
+        let dock_height = rows + 2;
+        let [status_rect, dock_rect, hint_rect] = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Length(dock_height),
+            Constraint::Fill(1),
+        ])
+        .areas(area);
+        let dock_block = panel(
+            language.text("Điều khiển", "Actions"),
+            if ui.focus == Focus::Actions {
+                TEAL
+            } else {
+                BORDER
+            },
+        );
+        let inner = dock_block.inner(dock_rect);
+        frame.render_widget(dock_block, dock_rect);
+        (Some(status_rect), inner, None, Some(hint_rect))
+    } else if area.height == 4 {
+        if rows == 1 {
+            let [status_rect, btn_rect, div_rect, hint_rect] = Layout::vertical([
+                Constraint::Length(1),
+                Constraint::Length(1),
+                Constraint::Length(1),
+                Constraint::Length(1),
+            ])
+            .areas(area);
+            (Some(status_rect), btn_rect, Some(div_rect), Some(hint_rect))
+        } else {
+            let [btn_rect, div_rect, hint_rect] = Layout::vertical([
+                Constraint::Length(2),
+                Constraint::Length(1),
+                Constraint::Length(1),
+            ])
+            .areas(area);
+            (None, btn_rect, Some(div_rect), Some(hint_rect))
+        }
+    } else {
+        let [btn_rect, hint_rect] =
+            Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(area);
+        (None, btn_rect, None, Some(hint_rect))
+    };
+
+    if let Some(status_rect) = status_area {
         let [notice, path] = Layout::horizontal([Constraint::Percentage(55), Constraint::Fill(1)])
-            .areas(status_area);
+            .areas(status_rect);
         frame.render_widget(
             Paragraph::new(Line::from(span(MUTED, format!(" {}", redact(&ui.status))))),
             if area.width >= 108 {
                 notice
             } else {
-                status_area
+                status_rect
             },
         );
         if area.width >= 108
@@ -1354,16 +1424,28 @@ fn actions(frame: &mut Frame, area: Rect, ui: &mut Dashboard, visible: &[usize])
             );
         }
     }
+
     let count = if rows == 1 { 7 } else { 4 };
+    let dock_bg = if bordered_dock { SURFACE } else { BG };
     for (row, chunk) in Action::ALL.chunks(count).enumerate() {
         let button_bar = Rect {
-            y: buttons.y + row as u16,
+            y: buttons_area.y + row as u16,
             height: 1,
-            ..buttons
+            ..buttons_area
         };
-        let widths = chunk
+        let mut widths: Vec<Constraint> = chunk
             .iter()
-            .map(|action| Constraint::Fill(if matches!(action, Action::All) { 6 } else { 5 }));
+            .map(|action| {
+                Constraint::Fill(if rows == 1 && matches!(action, Action::All) {
+                    7
+                } else {
+                    5
+                })
+            })
+            .collect();
+        while rows == 2 && widths.len() < 4 {
+            widths.push(Constraint::Fill(5));
+        }
         let cells = Layout::horizontal(widths).spacing(1).split(button_bar);
         for (column, (&action, rect)) in chunk.iter().zip(cells.iter().copied()).enumerate() {
             let index = row * count + column;
@@ -1375,66 +1457,134 @@ fn actions(frame: &mut Frame, area: Rect, ui: &mut Dashboard, visible: &[usize])
                 Action::Refresh => ui.task.is_some(),
                 _ => false,
             };
-            let accent = if disabled {
+            let key_accent = if disabled {
                 DIM
             } else {
                 match action {
                     Action::Update => TEAL,
                     Action::All => AMBER,
                     Action::Jobs => PURPLE,
-                    _ => TEXT,
+                    Action::Exit => RED,
+                    _ => TEAL,
                 }
             };
             let fill = if focused {
-                accent
-            } else if matches!(action, Action::Update) && !disabled {
                 SELECTED
-            } else {
+            } else if disabled {
+                dock_bg
+            } else if matches!(action, Action::Update) {
+                SELECTED
+            } else if rows == 1 {
                 RAISED
+            } else {
+                dock_bg
             };
             let label = if rect.width < 17 && matches!(action, Action::All) {
                 language.text("Tất cả", "All")
             } else {
-                action.label(ui.appearance().language)
+                action.label(language)
             };
-            let foreground = if focused { BG } else { accent };
-            let mut spans = Vec::with_capacity(3);
-            if rect.width >= 16 {
-                spans.push(span(foreground, format!("{} ", action.icon())));
-            }
-            spans.push(emph(
-                foreground,
-                format!("{} ", action.key().to_ascii_uppercase()),
-            ));
-            spans.push(span(foreground, label));
+            let key_str = format!("{} ", action.key().to_ascii_uppercase());
+            let spans = if focused {
+                vec![emph(TEAL, "▸ "), emph(TEAL, key_str), emph(TEXT, label)]
+            } else if disabled {
+                vec![span(DIM, key_str), span(DIM, label)]
+            } else if matches!(action, Action::Update) {
+                vec![emph(TEAL, key_str), emph(TEXT, label)]
+            } else {
+                vec![emph(key_accent, key_str), span(TEXT, label)]
+            };
             let content = Line::from(spans).centered();
-            frame.render_widget(
-                Paragraph::new(content).style(style(foreground).bg(fill)),
-                rect,
-            );
+            frame.render_widget(Paragraph::new(content).style(style(TEXT).bg(fill)), rect);
             ui.hits.actions.push((rect, index));
         }
     }
-    if !hint.is_empty() {
-        let text = if area.width >= 100 {
-            language.text(
-                "Tab đổi vùng · / tìm · O xếp · g nhóm · P kế hoạch · B tiếp tục · E sửa · X rollback · Y chẩn đoán · ? trợ giúp",
-                "Tab focus · / search · O sort · g group · P plan · B resume · E repair · X rollback · Y diagnose · ? help",
-            )
-        } else if area.width >= 65 {
-            language.text(
-                "Tab vùng · / tìm · O xếp · g nhóm · E sửa · X rollback · Y chẩn đoán · ? trợ giúp",
-                "Tab focus · / search · O sort · g group · E repair · X rollback · Y diagnose · ? help",
-            )
+
+    if let Some(div_rect) = divider_area {
+        let line = "─".repeat(usize::from(div_rect.width));
+        frame.render_widget(Paragraph::new(line).style(style(BORDER).bg(BG)), div_rect);
+    }
+
+    if let Some(hint_rect) = hint_area
+        && !hint_rect.is_empty()
+    {
+        let items: &[(&str, &str)] = if area.width >= 108 {
+            if language == Language::Vi {
+                &[
+                    ("Tab", "đổi vùng"),
+                    ("/", "tìm"),
+                    ("O", "xếp"),
+                    ("g", "nhóm"),
+                    ("P", "kế hoạch"),
+                    ("B", "tiếp tục"),
+                    ("E", "sửa"),
+                    ("X", "rollback"),
+                    ("Y", "chẩn đoán"),
+                    ("?", "trợ giúp"),
+                ]
+            } else {
+                &[
+                    ("Tab", "focus"),
+                    ("/", "search"),
+                    ("O", "sort"),
+                    ("g", "group"),
+                    ("P", "plan"),
+                    ("B", "resume"),
+                    ("E", "repair"),
+                    ("X", "rollback"),
+                    ("Y", "diagnose"),
+                    ("?", "help"),
+                ]
+            }
+        } else if area.width >= 68 {
+            if language == Language::Vi {
+                &[
+                    ("Tab", "vùng"),
+                    ("/", "tìm"),
+                    ("O", "xếp"),
+                    ("g", "nhóm"),
+                    ("P", "kế hoạch"),
+                    ("Y", "chẩn đoán"),
+                    ("?", "trợ giúp"),
+                ]
+            } else {
+                &[
+                    ("Tab", "focus"),
+                    ("/", "search"),
+                    ("O", "sort"),
+                    ("g", "group"),
+                    ("P", "plan"),
+                    ("Y", "diagnose"),
+                    ("?", "help"),
+                ]
+            }
+        } else if language == Language::Vi {
+            &[
+                ("Tab", "vùng"),
+                ("/", "tìm"),
+                ("O", "xếp"),
+                ("?", "trợ giúp"),
+            ]
         } else {
-            language.text(
-                "Tab đổi vùng · / tìm · O xếp · ? trợ giúp",
-                "Tab focus · / search · O sort · ? help",
-            )
+            &[
+                ("Tab", "focus"),
+                ("/", "search"),
+                ("O", "sort"),
+                ("?", "help"),
+            ]
         };
+        let mut spans = Vec::with_capacity(items.len() * 3 + 1);
+        spans.push(span(DIM, " "));
+        for (i, (key, label)) in items.iter().enumerate() {
+            if i > 0 {
+                spans.push(span(DIM, "   "));
+            }
+            spans.push(emph(TEAL, *key));
+            spans.push(span(MUTED, format!(" {label}")));
+        }
         frame.render_widget(
-            Paragraph::new(Line::from(span(MUTED, format!(" {text}")))),
-            hint,
+            Paragraph::new(Line::from(spans)).style(style(MUTED).bg(BG)),
+            hint_rect,
         );
     }
 }

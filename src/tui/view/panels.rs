@@ -345,17 +345,35 @@ pub(super) fn draw_panel(
             ui.scroll,
         ),
     };
-    frame.render_widget(
-        Paragraph::new(vec![Line::from(vec![
-            emph(TEAL, " Esc "),
-            span(TEXT, language.text("Quay lại", "Back")),
-            emph(TEAL, "   Q "),
-            span(TEXT, language.text("Thoát", "Quit")),
-            span(MUTED, format!("   {help}")),
-        ])])
-        .style(style(TEXT).bg(RAISED)),
-        footer,
-    );
+    if footer.height >= 2 {
+        let [sep, bar] =
+            Layout::vertical([Constraint::Length(1), Constraint::Length(1)]).areas(footer);
+        frame.render_widget(
+            Paragraph::new("─".repeat(usize::from(sep.width))).style(style(BORDER)),
+            sep,
+        );
+        frame.render_widget(
+            Paragraph::new(Line::from(vec![
+                emph(TEAL, " Esc "),
+                span(TEXT, language.text("Quay lại", "Back")),
+                emph(TEAL, "   Q "),
+                span(TEXT, language.text("Thoát", "Quit")),
+                span(MUTED, format!("   {help}")),
+            ])),
+            bar,
+        );
+    } else {
+        frame.render_widget(
+            Paragraph::new(Line::from(vec![
+                emph(TEAL, " Esc "),
+                span(TEXT, language.text("Quay lại", "Back")),
+                emph(TEAL, "   Q "),
+                span(TEXT, language.text("Thoát", "Quit")),
+                span(MUTED, format!("   {help}")),
+            ])),
+            footer,
+        );
+    }
     (scroll_max, clickable_tabs)
 }
 

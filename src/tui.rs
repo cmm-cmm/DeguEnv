@@ -102,16 +102,6 @@ impl Section {
         Self::About,
     ];
 
-    fn icon(self) -> &'static str {
-        match self {
-            Self::Tools => "▪",
-            Self::Jobs => "▸",
-            Self::History => "◦",
-            Self::Settings => "▫",
-            Self::About => "•",
-        }
-    }
-
     fn label(self, language: Language) -> &'static str {
         match self {
             Self::Tools => language.text("Công cụ", "Tools"),
@@ -267,18 +257,6 @@ impl Action {
             Self::Jobs => 'w',
             Self::Refresh => 'R',
             Self::Exit => 'q',
-        }
-    }
-
-    fn icon(self) -> &'static str {
-        match self {
-            Self::Update => "↑",
-            Self::Selected => "✓",
-            Self::All => "»",
-            Self::Info => "▪",
-            Self::Jobs => "▸",
-            Self::Refresh => "›",
-            Self::Exit => "×",
         }
     }
 
