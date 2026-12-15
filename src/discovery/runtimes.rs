@@ -106,6 +106,17 @@ impl Scanner<'_> {
             Err(error) => return self.failed(tool, error),
         }
         let norm = path.to_string_lossy().replace('/', "\\").to_lowercase();
+        let winget_node = winget.and_then(|w| {
+            w.winget
+                .get("OpenJS.NodeJS")
+                .map(|pair| ("OpenJS.NodeJS", pair))
+                .or_else(|| {
+                    w.winget
+                        .get("OpenJS.NodeJS.LTS")
+                        .map(|pair| ("OpenJS.NodeJS.LTS", pair))
+                })
+        });
+        let mut winget_latest: Option<String> = None;
         if norm.contains("\\volta\\") && find("volta").is_some() {
             ready(&mut tool, "volta", cmd(&["volta", "install", "node@lts"]));
             tool.pin = Some(cmd(&["volta", "install", "node@{version}"]));
@@ -116,8 +127,13 @@ impl Scanner<'_> {
             tool.pin = Some(cmd(&["fnm", "install", "{version}"]));
             tool.detail = "Node.js quản lý bởi fnm.".into();
         } else if norm.contains("\\scoop\\") && find("scoop").is_some() {
-            ready(&mut tool, "scoop", cmd(&["scoop", "update", "nodejs-lts"]));
-            tool.detail = "Node.js cài qua Scoop.".into();
+            let pkg = if norm.contains("\\nodejs-lts\\") {
+                "nodejs-lts"
+            } else {
+                "nodejs"
+            };
+            ready(&mut tool, "scoop", cmd(&["scoop", "update", pkg]));
+            tool.detail = format!("Node.js cài qua Scoop ({pkg}).");
         } else if norm.contains("\\chocolatey\\") && find("choco").is_some() {
             ready(
                 &mut tool,
@@ -125,12 +141,12 @@ impl Scanner<'_> {
                 cmd(&["choco", "upgrade", "nodejs-lts", "-y", "--no-progress"]),
             );
             tool.detail = "Node.js cài qua Chocolatey.".into();
-        } else if let Some((_, _)) = winget.and_then(|w| w.winget.get("OpenJS.NodeJS.LTS")) {
+        } else if let Some((pkg_id, (_, latest))) = winget_node {
             let command = cmd(&[
                 "winget",
                 "upgrade",
                 "--id",
-                "OpenJS.NodeJS.LTS",
+                pkg_id,
                 "--exact",
                 "--source",
                 "winget",
@@ -140,8 +156,13 @@ impl Scanner<'_> {
                 "--accept-package-agreements",
             ]);
             tool.pin = Some([command.as_slice(), &cmd(&["--version", "{version}"])].concat());
+            tool.rollback = tool.pin.clone();
             ready(&mut tool, "winget", command);
-            tool.detail = "Node.js LTS · WinGet (OpenJS.NodeJS.LTS).".into();
+            tool.resource = "winget".into();
+            tool.latest = latest.clone();
+            tool.status = status(&tool.current, &tool.latest);
+            winget_latest = Some(latest.clone());
+            tool.detail = format!("Node.js · WinGet ({pkg_id}).");
         } else {
             tool.manager = if norm.contains("\\nvm") {
                 "nvm".into()
@@ -150,6 +171,10 @@ impl Scanner<'_> {
             };
             tool.status = Status::Managed;
             tool.detail = "Node.js cài đặt trực tiếp hoặc qua nvm.".into();
+        }
+        if let Some(latest) = winget_latest {
+            tool.apply_policy(&self.config.policy(&tool.id), vec![latest]);
+            return tool;
         }
         let url = "https://nodejs.org/dist/index.json";
         if let Ok((meta, stale)) = self.metadata(url, || {
@@ -382,7 +407,7 @@ impl Scanner<'_> {
                 cmd(&["choco", "upgrade", "golang", "-y", "--no-progress"]),
             );
             tool.detail = "Go cài qua Chocolatey.".into();
-        } else if winget.and_then(|w| w.winget.get("GoLang.Go")).is_some() {
+        } else if let Some((_, latest)) = winget.and_then(|w| w.winget.get("GoLang.Go")) {
             let command = cmd(&[
                 "winget",
                 "upgrade",
@@ -397,8 +422,14 @@ impl Scanner<'_> {
                 "--accept-package-agreements",
             ]);
             tool.pin = Some([command.as_slice(), &cmd(&["--version", "{version}"])].concat());
+            tool.rollback = tool.pin.clone();
             ready(&mut tool, "winget", command);
+            tool.resource = "winget".into();
+            tool.latest = latest.clone();
+            tool.status = status(&tool.current, &tool.latest);
             tool.detail = "Go · WinGet (GoLang.Go).".into();
+            tool.apply_policy(&self.config.policy(&tool.id), vec![latest.clone()]);
+            return tool;
         } else {
             tool.manager = "system".into();
             tool.status = Status::Managed;

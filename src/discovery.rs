@@ -1298,6 +1298,7 @@ fn owning_npm<'a>(npm: &'a Inventory, name: &str, path: &Path) -> Option<&'a Pac
 fn parse_winget(output: &str) -> BTreeMap<String, (String, String)> {
     let mut found = BTreeMap::new();
     let extra = [
+        "OpenJS.NodeJS",
         "OpenJS.NodeJS.LTS",
         "GoLang.Go",
         "Python.Python.3.12",
@@ -1525,6 +1526,13 @@ mod tests {
         let cli = version("git version 2.56.1.windows.1").unwrap();
         assert!(matches_winget("git", &cli, current));
         assert!(!matches_winget("git", &cli, latest));
+        let node_parsed = parse_winget(
+            "Name    Id            Version Available Source\n----------------------------------------------\nNode.js OpenJS.NodeJS 26.8.1  26.12.1   winget\n",
+        );
+        assert_eq!(
+            node_parsed.get("OpenJS.NodeJS"),
+            Some(&("26.8.1".into(), "26.12.1".into()))
+        );
     }
 
     #[test]
