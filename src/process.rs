@@ -291,6 +291,144 @@ pub fn run(
     run_with_env(command, timeout, cancel, cwd, &[], on_line)
 }
 
+pub fn run_elevated(
+    command: &[String],
+    timeout: Duration,
+    cancel: &AtomicBool,
+    cwd: Option<&Path>,
+    on_line: impl Fn(bool, &str),
+) -> Result<Output> {
+    #[cfg(not(windows))]
+    {
+        let _ = (command, timeout, cancel, cwd, on_line);
+        bail!("Không hỗ trợ nâng quyền UAC trên nền tảng này")
+    }
+    #[cfg(windows)]
+    {
+        if cancel.load(Ordering::Relaxed) {
+            bail!("Đã hủy");
+        }
+        let (program, args) = command.split_first().context("Lệnh trống")?;
+        let executable = find(program)
+            .ok_or_else(|| anyhow!("Không tìm thấy executable {}", redact(program)))?;
+        let dir = tempfile::tempdir().context("Tạo thư mục tạm cho tác vụ nâng quyền")?;
+        let cfg_path = dir.path().join("cfg.json");
+        let stdout_path = dir.path().join("stdout.txt");
+        let stderr_path = dir.path().join("stderr.txt");
+        let code_path = dir.path().join("code.txt");
+        let runner_path = dir.path().join("runner.ps1");
+        let launcher_path = dir.path().join("launcher.ps1");
+
+        let cfg = serde_json::json!({
+            "program": executable.to_string_lossy(),
+            "args": args,
+            "cwd": cwd.map(|p| p.to_string_lossy().into_owned()),
+            "stdout": stdout_path.to_string_lossy(),
+            "stderr": stderr_path.to_string_lossy(),
+            "code": code_path.to_string_lossy(),
+        });
+        fs::write(&cfg_path, serde_json::to_vec(&cfg)?)?;
+
+        let runner_script = r#"param([string]$CfgPath)
+$ErrorActionPreference = 'Continue'
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+$OutputEncoding = $utf8
+try { [Console]::OutputEncoding = $utf8 } catch {}
+$cfg = Get-Content -LiteralPath $CfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($cfg.cwd) { Set-Location -LiteralPath $cfg.cwd }
+$env:NO_COLOR = '1'
+$env:FORCE_COLOR = '0'
+$env:CI = '1'
+$env:npm_config_progress = 'false'
+$env:npm_config_audit = 'false'
+$env:npm_config_fund = 'false'
+$env:npm_config_update_notifier = 'false'
+$argList = @($cfg.args)
+$outLines = New-Object System.Collections.Generic.List[string]
+$errLines = New-Object System.Collections.Generic.List[string]
+try {
+    & $cfg.program @argList 2>&1 | ForEach-Object {
+        if ($_ -is [System.Management.Automation.ErrorRecord]) {
+            $errLines.Add($_.ToString())
+        } else {
+            $outLines.Add("$_")
+        }
+    }
+    $exitCode = if ($null -eq $LASTEXITCODE) { 0 } else { [int]$LASTEXITCODE }
+} catch {
+    $errLines.Add(($_ | Out-String).TrimEnd())
+    $exitCode = 1
+}
+[System.IO.File]::WriteAllLines($cfg.stdout, $outLines, $utf8)
+[System.IO.File]::WriteAllLines($cfg.stderr, $errLines, $utf8)
+[System.IO.File]::WriteAllText($cfg.code, "$exitCode", $utf8)
+exit $exitCode
+"#;
+        fs::write(&runner_path, runner_script)?;
+
+        let launcher_script = r#"param([string]$RunnerPath, [string]$CfgPath)
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if ($isAdmin) { exit 1224 }
+try {
+    $p = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',$RunnerPath,$CfgPath) -Verb RunAs -PassThru -Wait
+    if ($null -eq $p) { exit 1 }
+    exit $p.ExitCode
+} catch [System.ComponentModel.Win32Exception] {
+    if ($_.Exception.NativeErrorCode -eq 1223) { exit 1223 }
+    [Console]::Error.WriteLine($_.Exception.Message)
+    exit 1
+}
+"#;
+        fs::write(&launcher_path, launcher_script)?;
+
+        let ps_cmd = vec![
+            "powershell.exe".to_owned(),
+            "-NoProfile".to_owned(),
+            "-NonInteractive".to_owned(),
+            "-ExecutionPolicy".to_owned(),
+            "Bypass".to_owned(),
+            "-File".to_owned(),
+            launcher_path.to_string_lossy().into_owned(),
+            runner_path.to_string_lossy().into_owned(),
+            cfg_path.to_string_lossy().into_owned(),
+        ];
+        let launcher_out = run_with_env(&ps_cmd, timeout, cancel, None, &[], |_, _| {})?;
+        match launcher_out.code {
+            Some(1223) => bail!("Người dùng đã hủy xác nhận nâng quyền Administrator (UAC)"),
+            Some(1224) => {
+                bail!("Tiến trình đã chạy với quyền Administrator nhưng vẫn không có quyền ghi tệp")
+            }
+            _ => {}
+        }
+
+        let stdout = fs::read_to_string(&stdout_path).unwrap_or_default();
+        let stderr = fs::read_to_string(&stderr_path).unwrap_or(launcher_out.stderr);
+        let code = fs::read_to_string(&code_path)
+            .ok()
+            .and_then(|raw| raw.trim().parse::<i32>().ok())
+            .or(launcher_out.code);
+
+        for line in stdout.lines() {
+            let clean = redact(line);
+            if !clean.is_empty() {
+                on_line(false, &clean);
+            }
+        }
+        for line in stderr.lines() {
+            let clean = redact(line);
+            if !clean.is_empty() {
+                on_line(true, &clean);
+            }
+        }
+
+        Ok(Output {
+            stdout,
+            stderr,
+            code,
+        })
+    }
+}
+
 pub fn run_with_env(
     command: &[String],
     timeout: Duration,
@@ -574,6 +712,15 @@ pub fn transient(error: &str) -> bool {
     PATTERN.is_match(error)
 }
 
+pub fn permission_denied(error: &str) -> bool {
+    static PATTERN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+        r"(?i)permission denied|access is denied|could not be written|administrator privileges|elevated privileges|run as administrator|requires elevation|unauthorizedaccessexception|EACCES|0x80070005"
+    ).unwrap()
+    });
+    PATTERN.is_match(error)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -594,5 +741,10 @@ mod tests {
         assert!(transient("npm error code EBUSY: resource busy or locked"));
         assert!(transient("EPERM: operation not permitted, rename"));
         assert!(!transient("npm error code E404 Not Found"));
+        assert!(permission_denied(
+            r#"Composer update failed: "C:/ProgramData/ComposerSetup/bin/composer.phar" could not be written. Failed to open stream: Permission denied"#
+        ));
+        assert!(permission_denied("Access is denied. (0x80070005)"));
+        assert!(!permission_denied("EPERM: operation not permitted, rename"));
     }
 }

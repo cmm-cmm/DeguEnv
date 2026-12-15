@@ -1,7 +1,7 @@
 use crate::{
     discovery::observe,
     model::{Command, Config, Tool, cmd, compare, pin},
-    process::{self, redact, safe_args, transient},
+    process::{self, permission_denied, redact, safe_args, transient},
     state::{Log, Outcome, Session, Store, Transaction, hash, now},
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -268,6 +268,11 @@ pub fn repair(tools: &[Tool], history: &[Transaction], id: &str) -> Result<Vec<R
             && lower.contains("err_pnpm_global_pnpm_install")
         {
             ("Thử lại bằng pnpm self-update.", Some(Vec::new()))
+        } else if cfg!(windows) && permission_denied(error) {
+            (
+                "Thử cập nhật lại với xác nhận nâng quyền Administrator (UAC).",
+                Some(Vec::new()),
+            )
         } else if transient(error) {
             (
                 "Thử lại với giới hạn retry/backoff trong cấu hình.",
@@ -772,6 +777,28 @@ impl Engine<'_> {
                 Ok(()) => return Ok(()),
                 Err(error) => {
                     let text = format!("{error:#}");
+                    if cfg!(windows) && retry && permission_denied(&text) {
+                        self.event(
+                            id,
+                            "elevate",
+                            "Thiếu quyền ghi — mở hộp thoại xác nhận nâng quyền Administrator (UAC)…",
+                        );
+                        return process::run_elevated(
+                            &current_cmd,
+                            Duration::from_secs(self.config.timeout_seconds),
+                            self.cancel,
+                            cwd,
+                            |err, line| {
+                                if !line.is_empty() {
+                                    self.event(id, if err { "stderr" } else { "stdout" }, line);
+                                }
+                            },
+                        )
+                        .and_then(|output| {
+                            self.event(id, "elevate", &format!("Exit {:?}", output.code));
+                            output.checked().map(|_| ())
+                        });
+                    }
                     if retry
                         && !forced_eexist
                         && npm_pkg.is_some()

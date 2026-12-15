@@ -135,6 +135,8 @@ pub(super) fn stage(stage: &str, language: Language) -> &'static str {
         "rollback" => "Rollback",
         "verify" => language.text("Xác minh", "Verify"),
         "retry" => language.text("Thử lại", "Retry"),
+        "elevate" => language.text("Nâng quyền UAC", "Elevate UAC"),
+        "prepare" => language.text("Chuẩn bị", "Prepare"),
         "dry-run" => language.text("Chạy thử", "Dry run"),
         _ => language.text("Xử lý", "Running"),
     }

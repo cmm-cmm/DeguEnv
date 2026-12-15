@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **In-TUI Policy Editing & Custom Groups**: Edit per-tool `sameMajor` (`M`), `level` (`L`), `ignoredVersions` (`N`), and `priority` (`+/-`) directly inside Tool Details, and save checked tools into a named group via `Shift+G`.
 - **Safety Guards**: Confirmation modal before executing Update All (`A`) when `MAJOR` bumps are present, and unsaved-changes confirmation on `Esc` in Settings.
 - **Windows Binary Icon & Metadata**: Embedded `assets/DeguEnv_Brand_Kit/ico/deguenv.ico` and Windows version/product metadata via `build.rs` (`winresource`).
+- **Windows UAC Elevation Fallback**: Automatically detects permission-denied write failures on Windows (such as updating system-installed Composer in `ProgramData`) and prompts for Administrator elevation via the native Windows UAC dialog, capturing elevated output and exit status cleanly.
 - **Expanded Test Coverage**: Added unit and integration tests for policy evaluation, `UpdateFailed` retry eligibility, `.deguenv.json` doctor checks, runtime manifest parsers (including `go1.x.y`), fast local `npm`/Cargo discovery, repair & resume planning, snapshot/preferences persistence, and new TUI workflows.
 
 ### Changed
