@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-16
+
+### Fixed
+- Aligned the five TUI tabs with their F1–F5 shortcuts and updated the English and Vietnamese guides.
+- Added a Save, Discard, or Stay prompt when leaving Settings with unsaved changes by keyboard or mouse, including when quitting the app.
+
+### Changed
+- CI builds with Rust 1.89.0 to verify the minimum supported compiler version.
+- The release workflow installs the generated npm tarballs and verifies `deguenv --version` on Windows x64, Linux x64, and Linux ARM64 before publication.
+
 ## [0.2.1] - 2026-12-15
 
 ### Added

@@ -8,6 +8,7 @@
 > Author: KonexForge (https://konexforge.com/)
 > License: MIT License (free and open source)
 > Platforms: Windows x64 and Linux x64 / ARM64 (glibc)
+> Current release: v0.2.2
 
 ---
 
@@ -138,10 +139,10 @@ Run `deguenv --doctor` (or `deguenv --doctor --json` in CI) to verify installed 
 A: DeguEnv is a free, open-source (MIT) Universal Development Environment Manager written in Rust that discovers, diagnoses, and updates local runtimes, AI coding CLIs, and global developer tools via a TUI and CLI.
 
 **Q: Which operating systems are supported?**
-A: DeguEnv supports Windows x64 and Linux x64.
+A: DeguEnv supports Windows x64 and Linux x64 or ARM64 with glibc.
 
 **Q: Can I install DeguEnv with npm or npx?**
-A: npm and npx packages are coming soon. Currently you can install via `cargo install --git https://github.com/cmm-cmm/DeguEnv --locked` or build from source with `cargo build --release --locked`.
+A: Use `npm install -g deguenv` to install it or `npx deguenv --demo` to try it. Both commands use the matching prebuilt binary for your platform.
 
 **Q: How many TUI themes does DeguEnv have?**
 A: Five curated color themes (`Obsidian`, `Light`, `Midnight`, `Forest`, `Warm Dark`) plus Monochrome (`--color never`). Press `Ctrl+T` anytime or change it in Settings (`S`).
