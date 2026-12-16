@@ -126,8 +126,9 @@ Run `deguenv --doctor` (or `deguenv --doctor --json` in CI) to verify installed 
 - `U`: Update focused · `N`: Update selected · `A`: Update all (with MAJOR guard) · `P`: Preview & toggle plan
 - `I` / `Enter`: Tool Details (with inline policy keys `M` sameMajor, `L` level, `N` ignore latest, `+/-` priority)
 - `B`: Resume · `T`: Retry failed · `E`: Repair · `X`: Rollback · `Y`: Diagnose `PATH` & permissions
-- `W`: Workers & Queue (`+/-` live worker scaling `1–16`, `Space` pause/resume, `C` stop)
-- `H`: History drill-down · `D`: Live log · `S`: Settings · `Ctrl+T`: Quick-cycle 5 themes (`Obsidian`, `Light`, `Midnight`, `Forest`, `Warm Dark`) · `?`: Help · `Q`: Quit
+- In Jobs, `+/-` scales workers from `1` to `16`, `Space` pauses or resumes, and `C` stops the run. In History, `Enter` opens session details. In Settings, `S` saves.
+- From Tools, `W`, `H`, and `S` also open Jobs, History, and Settings. `D` opens the live log, and `?` shows help.
+- `Ctrl+T` cycles through five themes (`Obsidian`, `Light`, `Midnight`, `Forest`, `Warm Dark`). `Q` quits.
 
 ---
 

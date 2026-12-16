@@ -113,6 +113,13 @@ impl Section {
     }
 }
 
+#[derive(Clone, Copy)]
+enum SettingsExit {
+    Back,
+    Section(Section),
+    Quit,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Focus {
     Tools,
@@ -361,7 +368,7 @@ struct Dashboard {
     status: String,
     exiting: bool,
     settings: Option<Draft>,
-    settings_esc_armed: bool,
+    settings_exit: Option<SettingsExit>,
     from_snapshot: bool,
     tick: usize,
     monochrome: bool,
@@ -484,7 +491,7 @@ impl Dashboard {
             status: String::new(),
             exiting: false,
             settings: None,
-            settings_esc_armed: false,
+            settings_exit: None,
             from_snapshot,
             tick: 0,
             monochrome,
@@ -1267,7 +1274,7 @@ impl Dashboard {
 
     fn show(&mut self, panel: Panel) {
         self.settings = matches!(panel, Panel::Settings).then(|| Draft::new(&self.app.config));
-        self.settings_esc_armed = false;
+        self.settings_exit = None;
         let is_info = matches!(panel, Panel::Info);
         self.panel = Some(panel);
         self.tab = 0;
@@ -1288,6 +1295,10 @@ impl Dashboard {
     }
 
     fn open_section(&mut self, section: Section) {
+        if section != Section::Settings && !self.can_leave_settings(SettingsExit::Section(section))
+        {
+            return;
+        }
         self.searching = false;
         match section {
             Section::Tools => {
@@ -1312,20 +1323,40 @@ impl Dashboard {
         }
     }
 
+    fn can_leave_settings(&mut self, destination: SettingsExit) -> bool {
+        if let Some(draft) = &mut self.settings
+            && draft.dirty()
+        {
+            draft.feedback = None;
+            self.settings_exit = Some(destination);
+            return false;
+        }
+        true
+    }
+
+    fn close_panel(&mut self) {
+        self.panel = None;
+        self.diagnose_cancel.store(true, Ordering::Relaxed);
+        self.diagnosing = false;
+        self.settings = None;
+        self.settings_exit = None;
+    }
+
+    fn quit(&mut self) {
+        if self.can_leave_settings(SettingsExit::Quit) {
+            self.exiting = true;
+            self.stop();
+        }
+    }
+
     fn edit_settings(&mut self, edit: Edit) {
         let Some(draft) = &mut self.settings else {
             return;
         };
         let language = draft.current.ui.language;
         match edit {
-            Edit::Select(index) => draft.select(index),
-            Edit::Move(by) => draft.move_by(by),
-            Edit::Change(index, by) => {
-                draft.select(index);
-                draft.change(by);
-            }
-            Edit::Adjust(by) => draft.change(by),
-            Edit::Reset => draft.reset(),
+            Edit::Stay => self.settings_exit = None,
+            Edit::Discard if self.settings_exit.is_some() => draft.reset(),
             Edit::Save => {
                 let needs_rescan = draft.affects_scan();
                 draft.feedback = match draft.save(&mut self.app) {
@@ -1352,6 +1383,26 @@ impl Dashboard {
                     ),
                     Err(error) => Some(redact(&format!("{error:#}"))),
                 };
+            }
+            _ if self.settings_exit.is_some() => return,
+            Edit::Select(index) => draft.select(index),
+            Edit::Move(by) => draft.move_by(by),
+            Edit::Change(index, by) => {
+                draft.select(index);
+                draft.change(by);
+            }
+            Edit::Adjust(by) => draft.change(by),
+            Edit::Reset => draft.reset(),
+            Edit::Discard => return,
+        }
+        if matches!(edit, Edit::Save | Edit::Discard)
+            && !draft.dirty()
+            && let Some(destination) = self.settings_exit.take()
+        {
+            match destination {
+                SettingsExit::Back => self.close_panel(),
+                SettingsExit::Section(section) => self.open_section(section),
+                SettingsExit::Quit => self.quit(),
             }
         }
     }
@@ -1391,10 +1442,7 @@ impl Dashboard {
             Action::Info => self.show(Panel::Info),
             Action::Jobs => self.show(Panel::Jobs),
             Action::Refresh => self.scan(true),
-            Action::Exit => {
-                self.exiting = true;
-                self.stop();
-            }
+            Action::Exit => self.quit(),
         }
         Ok(())
     }
@@ -1402,6 +1450,15 @@ impl Dashboard {
     fn key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> Result<()> {
         if code == KeyCode::Char('c') && modifiers.contains(KeyModifiers::CONTROL) {
             self.stop();
+            return Ok(());
+        }
+        if self.settings_exit.is_some() {
+            match code {
+                KeyCode::Char('s' | 'S') => self.edit_settings(Edit::Save),
+                KeyCode::Char('d' | 'D') => self.edit_settings(Edit::Discard),
+                KeyCode::Esc => self.edit_settings(Edit::Stay),
+                _ => {}
+            }
             return Ok(());
         }
         if code == KeyCode::Char('t')
@@ -1506,27 +1563,10 @@ impl Dashboard {
                 self.scroll = *cursor;
                 return Ok(());
             }
-            if matches!(self.panel, Some(Panel::Settings))
-                && let Some(draft) = &mut self.settings
-                && draft.dirty()
-                && !self.settings_esc_armed
-            {
-                let lang = draft.current.ui.language;
-                draft.feedback = Some(
-                    lang.text(
-                        "! Chưa lưu thay đổi — nhấn S để lưu hoặc Esc lần nữa để bỏ qua.",
-                        "! Unsaved changes — press S to save, or Esc again to discard.",
-                    )
-                    .into(),
-                );
-                self.settings_esc_armed = true;
-                return Ok(());
-            }
-            if self.panel.take().is_some() {
-                self.diagnose_cancel.store(true, Ordering::Relaxed);
-                self.diagnosing = false;
-                self.settings = None;
-                self.settings_esc_armed = false;
+            if self.panel.is_some() {
+                if self.can_leave_settings(SettingsExit::Back) {
+                    self.close_panel();
+                }
                 return Ok(());
             }
             if self.task.is_some() {
@@ -1551,7 +1591,6 @@ impl Dashboard {
                 _ => None,
             };
             if let Some(edit) = edit {
-                self.settings_esc_armed = false;
                 self.edit_settings(edit);
             }
             return Ok(());
@@ -1915,6 +1954,18 @@ impl Dashboard {
     fn mouse(&mut self, mouse: MouseEvent) -> Result<()> {
         let position = Position::new(mouse.column, mouse.row);
         if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+            if let Some((_, edit)) = self
+                .hits
+                .settings
+                .iter()
+                .find(|(rect, _)| rect.contains(position))
+            {
+                self.edit_settings(*edit);
+                return Ok(());
+            }
+            if self.settings_exit.is_some() {
+                return Ok(());
+            }
             if !self.hits.search.contains(position) {
                 self.searching = false;
             }
@@ -1925,15 +1976,6 @@ impl Dashboard {
                 .find(|(rect, _)| rect.contains(position))
             {
                 self.open_section(*section);
-                return Ok(());
-            }
-            if let Some((_, edit)) = self
-                .hits
-                .settings
-                .iter()
-                .find(|(rect, _)| rect.contains(position))
-            {
-                self.edit_settings(*edit);
                 return Ok(());
             }
             if let Some((_, filter)) = self
@@ -1973,6 +2015,9 @@ impl Dashboard {
                 self.focus = Focus::Tools;
                 return Ok(());
             }
+        }
+        if self.settings_exit.is_some() {
+            return Ok(());
         }
         if matches!(self.panel, Some(Panel::Settings)) {
             match mouse.kind {

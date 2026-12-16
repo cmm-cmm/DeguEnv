@@ -139,6 +139,31 @@ pub(super) fn draw(frame: &mut Frame, ui: &mut Dashboard, area: Rect) {
         }
         frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: true }), inner);
     }
+    if ui.settings_exit.is_some() {
+        let notice = draft
+            .feedback
+            .as_deref()
+            .unwrap_or_else(|| t("Chưa lưu thay đổi", "Unsaved changes"));
+        frame.render_widget(Paragraph::new(notice).style(style(PURPLE)), footer);
+        let buttons: [Rect; 3] = Layout::horizontal([Constraint::Fill(1); 3])
+            .spacing(1)
+            .areas(keys);
+        ui.hits.settings.clear();
+        for (rect, (label, edit, foreground, background)) in buttons.into_iter().zip([
+            (t("S Lưu", "S Save"), Edit::Save, BG, TEAL),
+            (t("D Bỏ", "D Discard"), Edit::Discard, TEXT, RAISED),
+            (t("Esc Hủy", "Esc Cancel"), Edit::Stay, TEXT, RAISED),
+        ]) {
+            frame.render_widget(
+                Paragraph::new(label)
+                    .centered()
+                    .style(style(foreground).bg(background)),
+                rect,
+            );
+            ui.hits.settings.push((rect, edit));
+        }
+        return;
+    }
     let [notice, buttons] = Layout::horizontal([Constraint::Fill(1), Constraint::Length(28)])
         .spacing(1)
         .areas(footer);

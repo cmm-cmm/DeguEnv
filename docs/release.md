@@ -13,6 +13,7 @@ Tài liệu này mô tả quy trình phát hành DeguEnv: binary trên GitHub Re
    cargo fmt --check
    cargo clippy --all-targets --locked -- -D warnings
    cargo test --locked
+   cargo +1.89.0 check --all-targets --locked
    node --test npm/deguenv/test/launcher.test.js
    ```
 
@@ -26,8 +27,9 @@ Workflow **Release** (`.github/workflows/release.yml`) tự động chạy mỗi
 - Nếu là phiên bản mới (`vX.Y.Z` chưa có tag):
   1. Chạy lại toàn bộ **CI** (`.github/workflows/ci.yml`) trên Windows & Linux.
   2. Build binary cho Windows x64 (`x86_64-pc-windows-msvc`), Linux x64 (`x86_64-unknown-linux-gnu` trên Ubuntu 22.04 để tương thích glibc ≥ 2.35), và Linux ARM64 (`aarch64-unknown-linux-gnu`).
-  3. Tạo `SHA256SUMS`, release notes từ `CHANGELOG.md`, tạo annotated tag `vX.Y.Z` và GitHub Release.
-  4. Job `npm` đóng gói 4 package npm, chạy unit test launcher, và tự động `npm publish` bằng OIDC Trusted Publishing khi biến repository `NPM_PUBLISH=true`.
+  3. Đóng gói npm và kiểm tra lệnh `deguenv --version` sau khi cài tarball trên Windows x64, Linux x64 và Linux ARM64.
+  4. Tạo annotated tag `vX.Y.Z` và GitHub Release với `SHA256SUMS` và ghi chú từ `CHANGELOG.md`.
+  5. Khi biến repository `NPM_PUBLISH=true`, phát hành các tarball đã kiểm tra bằng npm Trusted Publishing (OIDC).
 
 Có thể chạy thử trên bất kỳ nhánh nào bằng **Actions → Release → Run workflow** với `dry_run: true` (mặc định) để kiểm tra build và tải artifact `npm-packages-<version>` mà không gắn tag hay publish.
 

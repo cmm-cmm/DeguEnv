@@ -103,7 +103,7 @@ cargo install --path . --locked
 
 Run `deguenv` in any interactive terminal:
 
-- **Navigation (`F1–F5` or mouse click)**: `Tools`, `Jobs`, `History`, `Settings`, `About`.
+- **Navigation** — `F1` Tools, `F2` Jobs, `F3` History, `F4` Settings, `F5` About. Each tab is also clickable. From the Tools screen, `W`, `H`, and `S` also open Jobs, History, and Settings.
 - **Browse, Search & Filter**:
   - `↑/↓` or `J/K` to navigate, `Space` to toggle selection, `Ctrl+A` to select all eligible tools in the active filter.
   - `/` to search (supports `←/→`, `Ctrl+U`, `Ctrl+W`), `V` to cycle status filters (`All / Updates / Running / Attention / Selected`), `O` to sort (`Group / Status / Name A–Z / Source / Priority`), `g` to switch configured groups (including `"Runtimes"`, `"AI CLI"`, `"Git tools"`, `"npm"`), `Shift+G` to save checked tools as a new group, `Z` to toggle the full supported catalog.
@@ -111,8 +111,8 @@ Run `deguenv` in any interactive terminal:
   - `U` updates the focused tool, `N` updates selected tools, `A` updates all eligible tools in the active group (with a safety confirmation modal whenever a `MAJOR` upgrade is included), `P` opens an interactive execution plan where you can toggle individual items on/off before running.
   - `B` resumes unfinished jobs from the latest run, `T` retries failed/cancelled jobs, `E` reviews automated repairs, `X` reviews rollbacks, `Y` runs live diagnostics (`PATH` shadowing, versions, directory write permissions).
   - `I` / `Enter` opens Tool Details (Overview with inline policy keys `M` same-major, `L` update level, `N` ignore latest, `+/-` priority; Commands; Environment; Journal with `R` recovery for interrupted transactions; and `PHP Runtime` for portable PHP).
-  - `W` opens Workers & Queue (`Enter` jumps to the active tool's log, `Space` pauses/resumes, `+/-` scales live workers `1–16`, `C` stops the run).
-  - `H` opens History (`Enter` inspects per-tool results in a session), `D` opens the live log viewer, `S` opens Settings (with unsaved-changes guard on `Esc`), `?` shows keyboard shortcuts, and `Q` quits.
+  - In Jobs, `Enter` jumps to the active tool's log, `Space` pauses or resumes, `+/-` scales live workers from `1` to `16`, and `C` stops the run.
+  - In History, `Enter` inspects per-tool results in a session. When leaving Settings with unsaved changes, choose `S` to save and continue, `D` to discard and continue, or `Esc` to stay. `D` opens the live log viewer from Tools, `?` shows keyboard shortcuts, and `Q` quits.
 
 ---
 

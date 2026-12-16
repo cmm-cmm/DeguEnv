@@ -1195,10 +1195,10 @@ fn help_lines(language: Language) -> Vec<Line<'static>> {
                     ),
                 ),
                 (
-                    "W · Esc",
+                    "F2 · C",
                     language.text(
-                        "Xem tác vụ hoặc dừng phiên đang chạy",
-                        "Open jobs or stop the active run",
+                        "Mở Tác vụ hoặc dừng phiên đang chạy tại đó",
+                        "Open Jobs or stop the active run from there",
                     ),
                 ),
             ][..],
@@ -1208,20 +1208,27 @@ fn help_lines(language: Language) -> Vec<Line<'static>> {
             &[
                 (
                     "F1–F5",
-                    language.text("Chuyển thẻ chính", "Switch main tabs"),
-                ),
-                (
-                    "I · D · H",
                     language.text(
-                        "Chi tiết, nhật ký hoặc lịch sử",
-                        "Details, logs, or history",
+                        "Công cụ / Tác vụ / Lịch sử / Cài đặt / Giới thiệu",
+                        "Tools / Jobs / History / Settings / About",
                     ),
                 ),
                 (
-                    "S · Ctrl+T",
+                    "W · H · S",
                     language.text(
-                        "Cài đặt hoặc đổi nhanh giữa 5 giao diện (Obsidian / Sáng / Midnight / Forest / Warm Dark)",
-                        "Settings or quick-cycle 5 themes (Obsidian / Light / Midnight / Forest / Warm Dark)",
+                        "Từ Công cụ: mở Tác vụ, Lịch sử hoặc Cài đặt",
+                        "From Tools: open Jobs, History, or Settings",
+                    ),
+                ),
+                (
+                    "I · D",
+                    language.text("Mở chi tiết hoặc nhật ký", "Open details or logs"),
+                ),
+                (
+                    "Ctrl+T",
+                    language.text(
+                        "Đổi nhanh giữa 5 giao diện (Obsidian / Sáng / Midnight / Forest / Warm Dark)",
+                        "Quick-cycle 5 themes (Obsidian / Light / Midnight / Forest / Warm Dark)",
                     ),
                 ),
                 (
