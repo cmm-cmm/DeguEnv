@@ -15,6 +15,8 @@ pub(super) enum Edit {
     Adjust(i64),
     Save,
     Reset,
+    Discard,
+    Stay,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

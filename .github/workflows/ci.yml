@@ -50,6 +50,11 @@ jobs:
       - name: Run Tests
         run: cargo test --locked
 
+      - name: Check minimum supported Rust version
+        run: |
+          rustup toolchain install 1.89.0 --profile minimal --no-self-update
+          cargo +1.89.0 check --all-targets --locked
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:

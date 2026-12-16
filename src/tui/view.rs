@@ -60,7 +60,9 @@ fn draw_layout(frame: &mut Frame, ui: &mut Dashboard) {
     });
     ui.hits = HitAreas::default();
     if area.height < 10 || area.width < 32 {
-        let line = if area.width >= 22 {
+        let line = if ui.settings_exit.is_some() {
+            language.text("S lưu · D bỏ · Esc hủy", "S save · D discard · Esc")
+        } else if area.width >= 22 {
             language.text("DeguEnv · Q thoát", "DeguEnv · Q quit")
         } else {
             language.text("Q thoát", "Q quit")
@@ -96,24 +98,18 @@ fn navigation(frame: &mut Frame, ui: &mut Dashboard, area: Rect) {
     let mut x = area.x;
     for (idx, section) in Section::ALL.into_iter().enumerate() {
         let is_active = active == section;
-        let key = match section {
-            Section::Tools => "F1",
-            Section::Jobs => "W",
-            Section::History => "H",
-            Section::Settings => "S",
-            Section::About => "F5",
-        };
         let name = section.label(language);
         let spans = if show_keys {
+            let key = format!("F{} ", idx + 1);
             if is_active {
                 vec![
                     emph(TEAL, " ▪ "),
-                    emph(TEXT, name),
-                    span(DIM, format!(" {key} ")),
+                    span(DIM, key),
+                    emph(TEXT, format!("{name} ")),
                 ]
             } else {
                 vec![
-                    span(DIM, format!(" {key} ")),
+                    span(DIM, format!(" {key}")),
                     span(MUTED, format!("{name} ")),
                 ]
             }
@@ -1631,8 +1627,133 @@ mod tests {
     use crate::{App, Args, state::Log, tui::Message};
     use clap::Parser;
     use crossbeam_channel::bounded;
+    use crossterm::event::{KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
     use ratatui::{Terminal, backend::TestBackend};
     use std::sync::{Arc, atomic::AtomicBool};
+
+    #[test]
+    fn navigation_labels_match_function_keys_and_mouse_tabs() {
+        let dir = tempfile::tempdir().unwrap();
+        let args = Args::parse_from([
+            "deguenv",
+            "--demo",
+            "--data-dir",
+            dir.path().to_str().unwrap(),
+        ]);
+        let app = App::load(args).unwrap();
+        let (sender, _receiver) = bounded(4);
+        let mut ui = Dashboard::new(app, Arc::new(AtomicBool::new(false)), sender);
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        let tabs = [
+            (1, Section::Tools, "F1 Công cụ", "F1 Tools"),
+            (2, Section::Jobs, "F2 Tác vụ", "F2 Jobs"),
+            (3, Section::History, "F3 Lịch sử", "F3 History"),
+            (4, Section::Settings, "F4 Cài đặt", "F4 Settings"),
+            (5, Section::About, "F5 Giới thiệu", "F5 About"),
+        ];
+
+        for (key, section, vietnamese, english) in tabs {
+            ui.open_section(Section::Tools);
+            ui.app.config.ui.language = Language::Vi;
+            ui.key(KeyCode::F(key), KeyModifiers::NONE).unwrap();
+            assert!(ui.section() == section, "F{key} opened the wrong tab");
+            terminal.draw(|frame| draw(frame, &mut ui)).unwrap();
+            let screen = terminal.backend().to_string();
+            let header = screen.lines().next().unwrap();
+            assert!(header.contains(vietnamese), "{header}");
+
+            ui.open_section(Section::Tools);
+            ui.app.config.ui.language = Language::En;
+            terminal.draw(|frame| draw(frame, &mut ui)).unwrap();
+            let (rect, _) = ui.hits.navigation[usize::from(key - 1)];
+            ui.mouse(MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: rect.x,
+                row: rect.y,
+                modifiers: KeyModifiers::NONE,
+            })
+            .unwrap();
+            assert!(
+                ui.section() == section,
+                "F{key} mouse tab opened the wrong screen"
+            );
+            terminal.draw(|frame| draw(frame, &mut ui)).unwrap();
+            let screen = terminal.backend().to_string();
+            let header = screen.lines().next().unwrap();
+            assert!(header.contains(english), "{header}");
+        }
+    }
+
+    #[test]
+    fn settings_confirm_navigation_and_quit_without_losing_the_draft() {
+        use crate::tui::settings::Edit;
+
+        let dir = tempfile::tempdir().unwrap();
+        let args = Args::parse_from([
+            "deguenv",
+            "--demo",
+            "--data-dir",
+            dir.path().to_str().unwrap(),
+        ]);
+        let app = App::load(args).unwrap();
+        let (sender, _receiver) = bounded(4);
+        let mut ui = Dashboard::new(app, Arc::new(AtomicBool::new(false)), sender);
+        let mut terminal = Terminal::new(TestBackend::new(44, 16)).unwrap();
+        let key = |ui: &mut Dashboard, code| ui.key(code, KeyModifiers::NONE).unwrap();
+        let click = |ui: &mut Dashboard, rect: Rect| {
+            ui.mouse(MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: rect.x,
+                row: rect.y,
+                modifiers: KeyModifiers::NONE,
+            })
+            .unwrap();
+        };
+
+        key(&mut ui, KeyCode::F(4));
+        ui.edit_settings(Edit::Change(1, 1));
+        let changed_theme = ui.appearance().theme;
+        key(&mut ui, KeyCode::F(5));
+        key(&mut ui, KeyCode::F(5));
+        assert!(ui.section() == Section::Settings && ui.settings_exit.is_some());
+        key(&mut ui, KeyCode::Esc);
+        assert!(ui.settings.as_ref().unwrap().dirty() && ui.settings_exit.is_none());
+
+        terminal.draw(|frame| draw(frame, &mut ui)).unwrap();
+        let (jobs, _) = ui.hits.navigation[1];
+        click(&mut ui, jobs);
+        assert!(ui.section() == Section::Settings && ui.settings_exit.is_some());
+        terminal.draw(|frame| draw(frame, &mut ui)).unwrap();
+        let screen = terminal.backend().to_string();
+        assert!(screen.contains("S Lưu") && screen.contains("D Bỏ") && screen.contains("Esc Hủy"));
+        let (save, _) = ui.hits.settings[0];
+        click(&mut ui, save);
+        assert!(ui.section() == Section::Jobs && ui.settings.is_none());
+        assert_eq!(ui.app.config.ui.theme, changed_theme);
+
+        key(&mut ui, KeyCode::F(4));
+        ui.edit_settings(Edit::Change(1, 1));
+        key(&mut ui, KeyCode::Esc);
+        assert!(ui.section() == Section::Settings && ui.settings_exit.is_some());
+        key(&mut ui, KeyCode::Char('d'));
+        assert!(ui.section() == Section::Tools && ui.settings.is_none());
+        assert_eq!(ui.app.config.ui.theme, changed_theme);
+
+        key(&mut ui, KeyCode::F(4));
+        ui.edit_settings(Edit::Change(1, 1));
+        let path = ui.app.store.data.join("settings.json");
+        let lock_name = format!("config:{}", crate::php::path_key(&path));
+        let lock = ui.app.store.lock(&lock_name).unwrap().unwrap();
+        key(&mut ui, KeyCode::Char('q'));
+        assert!(!ui.exiting && ui.settings_exit.is_some());
+        key(&mut ui, KeyCode::Char('s'));
+        assert!(!ui.exiting && ui.settings_exit.is_some());
+        assert!(ui.settings.as_ref().unwrap().dirty());
+        drop(lock);
+        key(&mut ui, KeyCode::Char('s'));
+        assert!(ui.exiting && ui.settings_exit.is_none());
+        assert!(ui.app.config.ui.theme != changed_theme);
+    }
 
     #[test]
     fn dashboard_keeps_actions_visible_at_short_and_wide_sizes() {
@@ -1699,6 +1820,7 @@ mod tests {
             crossterm::event::KeyModifiers::NONE,
         )
         .unwrap();
+        ui.key(KeyCode::Char('d'), KeyModifiers::NONE).unwrap();
         assert!(ui.section() == Section::About);
         let mut terminal = Terminal::new(TestBackend::new(44, 16)).unwrap();
         terminal.draw(|frame| draw(frame, &mut ui)).unwrap();
@@ -1851,22 +1973,6 @@ mod tests {
             crossterm::event::KeyModifiers::NONE,
         )
         .unwrap();
-
-        // Dirty Settings Esc guard requires two Esc presses
-        ui.open_section(Section::Settings);
-        ui.edit_settings(super::super::settings::Edit::Change(0, 1));
-        ui.key(
-            crossterm::event::KeyCode::Esc,
-            crossterm::event::KeyModifiers::NONE,
-        )
-        .unwrap();
-        assert!(matches!(ui.panel, Some(Panel::Settings)));
-        ui.key(
-            crossterm::event::KeyCode::Esc,
-            crossterm::event::KeyModifiers::NONE,
-        )
-        .unwrap();
-        assert!(ui.panel.is_none());
 
         // Save selection as group via Shift+G
         ui.key(

@@ -318,7 +318,7 @@ jobs:
 
   publish:
     name: Tag & Publish GitHub Release
-    needs: [plan, package]
+    needs: [plan, package, npm-smoke]
     if: needs.plan.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -385,15 +385,12 @@ jobs:
   # Packages and tarballs are always built and kept as an artifact. They are published automatically
   # on release merges to `main` when repository variable NPM_PUBLISH is "true", using npm Trusted
   # Publishing (OIDC) with no stored token. Prereleases go to `next`; stable versions go to `latest`.
-  npm:
-    name: Build & Publish npm packages
-    needs: [plan, build-windows, build-linux, publish]
-    if: ${{ always() && needs.plan.outputs.build == 'true' && needs.build-windows.result == 'success' && needs.build-linux.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'skipped') }}
+  npm-pack:
+    name: Build npm packages
+    needs: [plan, build-windows, build-linux]
+    if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: read
-      id-token: write
     env:
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
@@ -416,14 +413,9 @@ jobs:
           name: dist-linux-aarch64-${{ env.VERSION }}
           path: dist
 
-      # Trusted publishing requires npm 11.5.1 or later. Do NOT set registry-url: it would write
-      # an .npmrc expecting NODE_AUTH_TOKEN instead of using OIDC.
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-
-      - name: Ensure npm >= 11.5.1
-        run: npm install --global npm@^11.5.1
 
       - name: Run npm launcher tests
         run: node --test npm/deguenv/test/launcher.test.js
@@ -451,19 +443,89 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  npm-smoke:
+    name: Test installed npm packages (${{ matrix.platform }})
+    needs: [plan, npm-pack]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            runner: ubuntu-22.04
+          - platform: linux-arm64
+            runner: ubuntu-22.04-arm
+          - platform: win32-x64
+            runner: windows-latest
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-packages-${{ env.VERSION }}
+
+      - name: Install tarballs and run the installed launcher
+        shell: pwsh
+        run: |
+          $launcher = (Resolve-Path -LiteralPath "npm-tarballs/deguenv-$env:VERSION.tgz").Path
+          $binary = (Resolve-Path -LiteralPath "npm-tarballs/cmm_cmm-deguenv-$env:PLATFORM-$env:VERSION.tgz").Path
+          $scratch = [IO.Directory]::CreateTempSubdirectory('deguenv-npm-').FullName
+          Remove-Item Env:DEGUENV_BINARY -ErrorAction SilentlyContinue
+          Push-Location $scratch
+          try {
+            npm install --offline --cache ./npm-cache --include=optional --ignore-scripts --no-audit --no-fund --no-package-lock $launcher $binary
+            if ($LASTEXITCODE -ne 0) { throw 'Installing the release tarballs failed' }
+
+            $command = if ($IsWindows) { './node_modules/.bin/deguenv.cmd' } else { './node_modules/.bin/deguenv' }
+            $reported = (& $command --version) -join "`n"
+            if ($LASTEXITCODE -ne 0 -or $reported -ne "deguenv $env:VERSION") {
+              throw "Expected 'deguenv $env:VERSION' but got '$reported'"
+            }
+            Write-Host "Installed launcher reported: $reported"
+          } finally {
+            Pop-Location
+          }
+
+  npm:
+    name: Publish verified npm packages
+    needs: [plan, npm-smoke, publish]
+    if: needs.plan.outputs.release == 'true' && vars.NPM_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-packages-${{ env.VERSION }}
+
+      # Trusted publishing requires npm 11.5.1 or later. Leave registry-url unset for OIDC.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Ensure npm >= 11.5.1
+        run: npm install --global npm@^11.5.1
+
       - name: Publish to npm (platform packages first, then deguenv)
-        if: needs.plan.outputs.release == 'true' && vars.NPM_PUBLISH == 'true'
         shell: bash
         run: |
           tag=latest
           case "$VERSION" in *-*) tag=next ;; esac
-          for pkg in linux-x64 linux-arm64 win32-x64 deguenv; do
-            name=$(node -p "require('./npm-out/$pkg/package.json').name")
+          for name in @cmm_cmm/deguenv-{linux-x64,linux-arm64,win32-x64} deguenv; do
             if npm view "${name}@${VERSION}" version > /dev/null 2>&1; then
               echo "${name}@${VERSION} is already published on npm; skipping"
             else
-              # The ./ keeps npm from reading npm-out/<pkg> as a GitHub owner/repo shorthand.
-              # Trusted publishing adds provenance automatically when the repository is public.
-              npm publish "./npm-out/$pkg" --access public --tag "$tag"
+              package_file=${name#@}
+              npm publish "./npm-tarballs/${package_file//\//-}-${VERSION}.tgz" --access public --tag "$tag"
             fi
           done
