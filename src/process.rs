@@ -632,6 +632,15 @@ fn clean_output(text: &str) -> String {
         .collect()
 }
 
+/// TLS settings for every HTTPS request. Certificates are checked against the
+/// operating system's store, so company proxies and private registries with
+/// their own root certificate work as they do in the browser and Docker CLI.
+pub fn tls() -> ureq::tls::TlsConfig {
+    ureq::tls::TlsConfig::builder()
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+        .build()
+}
+
 pub fn redact(text: &str) -> String {
     let mut text = clean_output(text);
     for secret in &*ENV_SECRETS {

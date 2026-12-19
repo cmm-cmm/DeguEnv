@@ -8,7 +8,7 @@
 > Author: KonexForge (https://konexforge.com/)
 > License: MIT License (free and open source)
 > Platforms: Windows x64 and Linux x64 / ARM64 (glibc)
-> Current release: v0.2.2
+> Current release: v0.3.0
 
 ---
 
@@ -116,11 +116,13 @@ Run `deguenv --doctor` (or `deguenv --doctor --json` in CI) to verify installed 
 - `deguenv --group "AI CLI" --same-major --yes` — Update a group within the same major version
 - `deguenv --diagnose <tool>` — Diagnose `PATH` shadowing, versions, and directory permissions
 - `deguenv --rollback <tool>` / `deguenv --fix all` / `deguenv --recover all`
+- `deguenv --docker` / `deguenv --docker-update <name|all> --yes` — Check containers for newer images and update them (rollback on failure)
 - `deguenv --configure-php auto` — Pin portable PHP on Windows
 - `deguenv --schedule check --at 09:00` — Configure Windows Task Scheduler
 
 ### TUI Keyboard Shortcuts
-- `F1`–`F5`: Switch main sections (`Tools`, `Jobs`, `History`, `Settings`, `About`)
+- `F1`–`F6`: Switch main sections (`Tools`, `Jobs`, `History`, `Settings`, `Docker`, `About`)
+- Docker tab (`F5`, or `C` from Tools): `U` update focused container, `N` selected, `A` all with updates, `R` recheck registries, `C` stop (restores the container in progress)
 - `↑`/`↓` or `J`/`K`: Navigate list · `Space`: Toggle selection · `Ctrl+A`: Select all eligible
 - `/`: Search · `V`: Cycle status filter · `O`: Sort (`Group`, `Status`, `Name`, `Source`, `Priority`)
 - `g`: Switch group · `Shift+G`: Save selection as new group · `Z`: Toggle full catalog

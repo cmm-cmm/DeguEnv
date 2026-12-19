@@ -6,7 +6,7 @@ Key facts:
 
 - Platforms: Windows x64 (Windows Terminal, PowerShell, conhost; Windows ARM64 via emulation) and Linux x64 / ARM64 (glibc).
 - Command: `deguenv` (interactive TUI by default, or headless CLI via `--check`, `--plan`, `--doctor`, `--update-all --yes`).
-- Current release: v0.2.2 (MIT License, Rust 1.89+, standalone native binary with zero Node.js runtime dependency).
+- Current release: v0.3.0 (MIT License, Rust 1.89+, standalone native binary with zero Node.js runtime dependency).
 - Installation:
   - npm / npx (available now): `npm install -g deguenv` or `npx deguenv --demo` (installs the prebuilt `@cmm_cmm/deguenv-*` platform binary automatically; https://www.npmjs.com/package/deguenv).
   - Prebuilt GitHub Release binaries (Windows .zip / Linux .tar.gz + SHA256SUMS): Available now at https://github.com/cmm-cmm/DeguEnv/releases/latest.
@@ -14,6 +14,7 @@ Key facts:
 - Supported AI CLIs & Local LLMs (14): Claude Code (`claude`), Codex CLI (`codex`), GitHub Copilot (`copilot`), Antigravity CLI (`agy`), Gemini CLI (`gemini`), Qwen Code (`qwen`), OpenCode (`opencode`), Herdr (`herdr`), Cline CLI (`cline`), Amp CLI (`amp`), Goose (`goose`), Aider (`aider`), Kiro CLI (`kiro-cli`), Ollama (`ollama`).
 - Supported Core Runtimes (13+): Rust (`rustup`), Node.js (WinGet `OpenJS.NodeJS`/`LTS`, Volta, fnm, Scoop, Chocolatey), Python (`pymanager`, uv, pyenv, WinGet, Scoop, Chocolatey), Go, C/C++ (GCC via MSYS2 `pacman`/WinLibs/Scoop/Choco, Clang/LLVM, CMake), Java JDK (Temurin/OpenJDK), .NET SDK, Windows Portable PHP (atomic upgrade + SHA-256 + rollback), Composer (`composer self-update`), Bun, Deno (pin/rollback), Flutter SDK, Ruby, Zig.
 - Supported Shell, DevOps & Package Managers: Git, Lazygit, GitHub CLI (`gh`), PowerShell 7+ (`pwsh`), Docker Desktop / Docker CLI, npm, pnpm (including `pnpm self-update`), pipx, uv tool, .NET global tools, Cargo binaries, Homebrew, and user-defined `customTools`.
+- Docker containers: the `F5` Docker tab and `deguenv --docker` check each container's registry for a newer image behind the same tag and update on confirmation (Compose: `docker compose pull` + `up -d --no-deps`; standalone: recreated from `docker inspect` with automatic rollback).
 - Project Environment Doctor: `deguenv --doctor` (and `--doctor --json`) validates `.deguenv.json` runtime semver constraints across a project directory.
 - Safety & Reliability: cross-process resource locking, durable transaction journals, version pinning & rollback, automatic secret redaction, Windows UAC Administrator elevation prompt on permission-denied system paths (such as `ProgramData` Composer), hardened Windows npm updates (direct `node.exe <npm-cli.js>`, isolated `cwd`, automatic staging cleanup, never elevates user-profile npm), and `MAJOR` confirmation guard.
 - Interactive TUI: English & Vietnamese interface, 5 curated themes (`Obsidian`, `Light`, `Midnight`, `Forest`, `Warm Dark`) with `Ctrl+T` quick switcher plus Monochrome (`--color never`), instant snapshot startup (`last-scan.json`), live sub-stage progress tracking (`Downloading -> Verifying -> Installing -> Verify`), inline per-tool policy editing, custom group saving (`Shift+G`), live `PATH` diagnostics (`Y`), and live worker scaling (`+/-`).

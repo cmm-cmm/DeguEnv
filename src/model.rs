@@ -657,6 +657,14 @@ static VERSION: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 pub fn version(text: &str) -> Option<String> {
+    // The JVM prints `Picked up JAVA_TOOL_OPTIONS: …` before its version when
+    // that variable is set (often by proxies or IDEs); its flags can contain
+    // version-like text such as `-Dhttps.proxyHost=127.0.0.1`.
+    let text: String = text
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("Picked up "))
+        .collect::<Vec<_>>()
+        .join("\n");
     let normalized = text.replace(".windows.", ".");
     VERSION
         .captures(&normalized)
@@ -787,6 +795,18 @@ pub fn matches_requirement(installed: &str, range_str: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn java_version_ignores_picked_up_tool_options() {
+        let output = "Picked up JAVA_TOOL_OPTIONS: -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=8080\n\
+openjdk version \"21.0.13.1\" 2026-11-17\n\
+OpenJDK Runtime Environment (build 21.0.13.1+2-1-24.04.1-Ubuntu)";
+        assert_eq!(version(output).as_deref(), Some("21.0.13.1"));
+        assert_eq!(
+            version("git version 2.49.0.windows.1").as_deref(),
+            Some("2.49.0.1")
+        );
+    }
 
     #[test]
     fn policy_enforces_patch_minor_range_ignored_and_pin_requirement() {

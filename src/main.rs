@@ -1,4 +1,5 @@
 mod discovery;
+mod docker;
 mod engine;
 mod inventory;
 mod model;
@@ -142,6 +143,12 @@ struct Args {
     /// Xem thông số lịch chạy
     #[arg(long)]
     schedule_preview: bool,
+    /// Liệt kê container Docker và kiểm tra image mới trên registry
+    #[arg(long)]
+    docker: bool,
+    /// Xem kế hoạch cập nhật container theo tên hoặc all, thêm --yes để chạy
+    #[arg(long, value_name = "NAME|all")]
+    docker_update: Option<String>,
     /// Bật thông báo Windows
     #[arg(long)]
     notify: bool,
@@ -331,6 +338,7 @@ impl Args {
             self.configure_php.is_some(),
             self.schedule.is_some() || self.schedule_preview,
             self.notify_test,
+            self.docker || self.docker_update.is_some(),
         ];
         ensure!(
             special.into_iter().filter(|selected| *selected).count() <= 1,
@@ -366,6 +374,8 @@ impl Args {
             && self.fix.is_none()
             && self.diagnose.is_none()
             && !self.doctor
+            && !self.docker
+            && self.docker_update.is_none()
             && self.recover.is_none()
             && self.export.is_none()
             && self.report.is_none()
@@ -450,6 +460,9 @@ fn run(mut app: App, cancel: Arc<AtomicBool>) -> Result<u8> {
             }
         })?;
         return Ok(0);
+    }
+    if args.docker || args.docker_update.is_some() {
+        return run_docker(&app, &cancel);
     }
     if app.args.interactive() {
         tui::run(app, cancel)?;
@@ -737,19 +750,37 @@ fn export(path: &Path, value: &impl Serialize) -> Result<()> {
 }
 
 fn print_tools(tools: &[Tool]) {
-    println!(
-        "{:<27}  {:<14}  {:<14}  {:<12}  TRẠNG THÁI",
-        "CÔNG CỤ", "HIỆN TẠI", "MỚI NHẤT", "NGUỒN"
-    );
-    for tool in tools {
-        println!(
-            "{:<27}  {:<14}  {:<14}  {:<12}  {}",
-            process::redact(&tool.id),
-            process::redact(&tool.current),
-            process::redact(&tool.latest),
-            process::redact(&tool.manager),
-            tool.status.label()
-        );
+    // Size every column to its longest value so long versions such as
+    // `13.3.0-6ubuntu2` never push the next column out of line.
+    let rows: Vec<[String; 4]> = tools
+        .iter()
+        .map(|tool| {
+            [
+                process::redact(&tool.id),
+                process::redact(&tool.current),
+                process::redact(&tool.latest),
+                process::redact(&tool.manager),
+            ]
+        })
+        .collect();
+    let headers = ["CÔNG CỤ", "HIỆN TẠI", "MỚI NHẤT", "NGUỒN"];
+    let mut widths = [27, 14, 14, 12];
+    for row in &rows {
+        for (width, cell) in widths.iter_mut().zip(row) {
+            *width = (*width).max(cell.chars().count());
+        }
+    }
+    let line = |cells: [&str; 4], status: &str| {
+        let mut text = String::new();
+        for (cell, width) in cells.iter().zip(widths) {
+            text.push_str(cell);
+            text.push_str(&" ".repeat(width - cell.chars().count() + 2));
+        }
+        println!("{text}{status}");
+    };
+    line(headers, "TRẠNG THÁI");
+    for (tool, row) in tools.iter().zip(&rows) {
+        line([&row[0], &row[1], &row[2], &row[3]], tool.status.label());
         if tool.status == model::Status::CheckFailed {
             println!("  {}", process::redact(&tool.detail));
         }
@@ -772,4 +803,173 @@ fn print_plan(items: &[PlanItem]) {
             println!("  {:?}", process::safe_args(command));
         }
     }
+}
+
+fn run_docker(app: &App, cancel: &AtomicBool) -> Result<u8> {
+    let args = &app.args;
+    let timeout = std::time::Duration::from_secs(app.config.timeout_seconds.max(30));
+    let (mut inventory, raw) = if args.demo {
+        (docker::demo(), docker::Raw::default())
+    } else {
+        let (inventory, raw) = docker::list(cancel)?;
+        (inventory, raw)
+    };
+    if !args.demo {
+        let checker = docker::Checker {
+            store: (!args.no_cache).then_some(&app.store),
+            refresh: args.refresh,
+            timeout: std::time::Duration::from_secs(app.config.scan_timeout_seconds.max(10)),
+            cancel,
+        };
+        let remotes = checker.check(&inventory.containers, app.config.workers, |_, _| {});
+        for container in &mut inventory.containers {
+            if let Some(remote) = container
+                .reference()
+                .and_then(|image| remotes.get(&image.key()))
+            {
+                docker::apply(container, remote);
+            }
+        }
+    }
+    if cancel.load(Ordering::Relaxed) {
+        return Ok(130);
+    }
+    let Some(target) = &args.docker_update else {
+        app.output(&inventory, || {
+            println!("Docker {}", inventory.server_version);
+            for container in &inventory.containers {
+                println!(
+                    "{:<28} {:<44} {:<10} {}",
+                    container.name,
+                    container.image,
+                    container.state,
+                    docker_status(container)
+                );
+            }
+            if inventory.containers.is_empty() {
+                println!("Không có container nào.");
+            }
+        })?;
+        return Ok(u8::from(
+            inventory
+                .containers
+                .iter()
+                .any(|c| matches!(c.check, docker::Check::Failed { .. })),
+        ));
+    };
+    let chosen: Vec<&docker::Container> = inventory
+        .containers
+        .iter()
+        .filter(|c| {
+            if target == "all" {
+                c.updatable()
+            } else {
+                &c.name == target || c.id.starts_with(target.as_str())
+            }
+        })
+        .collect();
+    ensure!(
+        target == "all" || !chosen.is_empty(),
+        "Không tìm thấy container {target}"
+    );
+    if !args.yes || args.plan {
+        let plans: Vec<_> = chosen
+            .iter()
+            .map(|container| {
+                let steps = if args.demo {
+                    Ok(Vec::new())
+                } else {
+                    docker::plan(container, &raw)
+                };
+                json!({
+                    "name": container.name,
+                    "image": container.image,
+                    "status": docker_status(container),
+                    "steps": steps.as_ref().map(|steps| steps.iter().map(|s| docker::display_command(&s.command)).collect::<Vec<_>>()).ok(),
+                    "error": steps.err().map(|e| process::redact(&format!("{e:#}"))),
+                })
+            })
+            .collect();
+        app.output(&plans, || {
+            for (container, plan) in chosen.iter().zip(&plans) {
+                println!("{}  ({})", container.name, docker_status(container));
+                if let Some(error) = plan["error"].as_str() {
+                    println!("  ✖ {error}");
+                }
+                for step in plan["steps"].as_array().into_iter().flatten() {
+                    println!("  $ {}", step.as_str().unwrap_or_default());
+                }
+            }
+            if chosen.is_empty() {
+                println!("Không có container nào cần cập nhật.");
+            } else {
+                println!("Thêm --yes để thực hiện.");
+            }
+        })?;
+        return Ok(0);
+    }
+    let log = Log::new(&app.store)?;
+    let updater = docker::Updater {
+        timeout,
+        cancel,
+        demo: args.demo,
+        dry_run: args.dry_run,
+    };
+    let mut session = docker::Session::start(&log, args.demo, args.dry_run);
+    for container in chosen {
+        if !container.has_update() && !args.dry_run {
+            println!("{}: không có bản mới", container.name);
+            continue;
+        }
+        println!("» {} ({})", container.name, container.image);
+        let id = format!("docker:{}", container.name);
+        let report = |step: &str, line: &str| {
+            let _ = log.entry(&id, step, line);
+            if !args.json {
+                println!("  [{step}] {line}");
+            }
+        };
+        let result = updater.update(container, &report);
+        if let Err(error) = &result {
+            eprintln!("  ✖ {}", process::redact(&format!("{error:#}")));
+        }
+        session.record(container, &result);
+        if cancel.load(Ordering::Relaxed) {
+            break;
+        }
+    }
+    let session = session.finish(&app.store)?;
+    let failed = session.tools.iter().any(|t| t.status == Outcome::Failed);
+    if args.json {
+        emit_json(&session)?;
+    }
+    Ok(if cancel.load(Ordering::Relaxed) {
+        130
+    } else {
+        u8::from(failed)
+    })
+}
+
+fn docker_status(container: &docker::Container) -> String {
+    let mut text = match &container.check {
+        docker::Check::Pending => "CHECKING".to_owned(),
+        docker::Check::Current => "CURRENT".to_owned(),
+        docker::Check::Available { remote } => {
+            format!("AVAILABLE {}", docker::short_digest(remote))
+        }
+        docker::Check::Downloaded => "PULLED".to_owned(),
+        docker::Check::Pinned => "PINNED".to_owned(),
+        docker::Check::Local => "LOCAL".to_owned(),
+        docker::Check::Skipped => "SKIPPED".to_owned(),
+        docker::Check::Failed { error } => format!("CHECK LATER · {error}"),
+    };
+    if let Some(tag) = &container.newer_tag {
+        text.push_str(&format!(" · tag {tag}"));
+    }
+    if container.has_update()
+        && let Some(blocker) = &container.blocker
+    {
+        text.push_str(&format!(" · {blocker}"));
+    }
+    text
 }
