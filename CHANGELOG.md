@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-19
+
 ### Added
 - **Docker tab (`F5`, or `C` from Tools)**: lists containers, checks each image's registry for a newer image behind the same tag (Docker Hub, GHCR, Quay, MCR, loopback and private registries; anonymous Registry v2 lookups with a `docker buildx imagetools` fallback that uses `docker login` credentials), hints at newer tags with the same shape, and updates containers after confirmation. Compose services use `docker compose pull` + `up -d --no-deps`; standalone containers are recreated from `docker inspect` with automatic rollback to the old container if the new one fails to start, exits or turns unhealthy. Updates are recorded in History and the session logs.
 - `--docker` and `--docker-update <NAME|all>` (plan by default, `--yes` to run, `--dry-run`, `--json`) for scripts.
