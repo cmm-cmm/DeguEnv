@@ -1,3 +1,4 @@
+mod docker_screen;
 mod panels;
 mod settings_screen;
 mod theme;
@@ -81,6 +82,8 @@ fn draw_layout(frame: &mut Frame, ui: &mut Dashboard) {
     if let Some(panel) = &ui.panel {
         if matches!(panel, Panel::Settings) {
             settings_screen::draw(frame, ui, area);
+        } else if matches!(panel, Panel::Docker) {
+            docker_screen::draw(frame, ui, area);
         } else {
             (ui.hits.panel_scroll_max, ui.hits.tabs) = panels::draw_panel(frame, ui, panel, area);
         }
@@ -93,8 +96,28 @@ fn navigation(frame: &mut Frame, ui: &mut Dashboard, area: Rect) {
     frame.render_widget(Block::default().style(style(TEXT).bg(BG)), area);
     let active = ui.section();
     let language = ui.appearance().language;
-    let show_keys = area.width >= 68;
-    let spacing: u16 = if area.width >= 56 { 1 } else { 0 };
+    // Pick the richest tab style that fits: keys and separators first, then
+    // without separators, then labels only, so no tab is ever cut off.
+    let needed = |keys: bool, gap: u16| -> u16 {
+        let tabs: u16 = Section::ALL
+            .into_iter()
+            .map(|section| {
+                let name = section.label(language).chars().count() as u16;
+                let chrome = if keys { 5 } else { 2 };
+                name + chrome + if section == active { 2 } else { 0 }
+            })
+            .sum();
+        tabs + gap * (Section::ALL.len() as u16 - 1)
+    };
+    let (show_keys, spacing, roomy) = [
+        (true, 1, true),
+        (true, 0, true),
+        (false, 1, true),
+        (false, 0, true),
+    ]
+    .into_iter()
+    .find(|(keys, gap, _)| needed(*keys, *gap) <= area.width)
+    .unwrap_or((false, 0, false));
     let mut x = area.x;
     for (idx, section) in Section::ALL.into_iter().enumerate() {
         let is_active = active == section;
@@ -113,7 +136,7 @@ fn navigation(frame: &mut Frame, ui: &mut Dashboard, area: Rect) {
                     span(MUTED, format!("{name} ")),
                 ]
             }
-        } else if area.width >= 50 {
+        } else if roomy {
             if is_active {
                 vec![emph(TEAL, " ▪ "), emph(TEXT, format!("{name} "))]
             } else {
@@ -138,7 +161,7 @@ fn navigation(frame: &mut Frame, ui: &mut Dashboard, area: Rect) {
         ui.hits.navigation.push((rect, section));
         x = x.saturating_add(width);
         if idx + 1 < Section::ALL.len() && spacing > 0 && x < area.right() {
-            if area.width >= 76 {
+            {
                 frame.render_widget(
                     Paragraph::new(Line::from(span(BORDER, "│"))).style(style(BORDER).bg(BG)),
                     Rect {
@@ -341,6 +364,22 @@ fn title(frame: &mut Frame, area: Rect, text: &str, context: Option<&str>, ui: &
                     format!("{spin} {}", language.text("Đang quét", "Scanning")),
                     TEAL,
                 )
+            } else if ui.docker.run.is_some() {
+                (
+                    format!(
+                        "{spin} {}",
+                        language.text("Đang cập nhật Docker", "Updating Docker")
+                    ),
+                    PURPLE,
+                )
+            } else if ui.docker.listing || ui.docker.checking {
+                (
+                    format!(
+                        "{spin} {}",
+                        language.text("Đang kiểm tra Docker", "Checking Docker")
+                    ),
+                    TEAL,
+                )
             } else if ui.diagnosing {
                 (
                     format!("{spin} {}", language.text("Đang chẩn đoán", "Diagnosing")),
@@ -362,7 +401,7 @@ fn title(frame: &mut Frame, area: Rect, text: &str, context: Option<&str>, ui: &
                 (language.text("• Sẵn sàng", "• Ready").to_owned(), GREEN)
             };
         let mut parts = vec![emph(color, format!(" {state_text}"))];
-        if ui.busy()
+        if (ui.scanning || ui.task.is_some() || ui.diagnosing)
             && let Some(dur) = ui.run_duration()
         {
             parts.push(span(DIM, format!("  {}", elapsed(dur))));
@@ -1552,6 +1591,7 @@ fn actions(frame: &mut Frame, area: Rect, ui: &mut Dashboard, visible: &[usize])
                     ("E", "sửa"),
                     ("X", "rollback"),
                     ("Y", "chẩn đoán"),
+                    ("C", "Docker"),
                     ("?", "trợ giúp"),
                 ]
             } else {
@@ -1565,6 +1605,7 @@ fn actions(frame: &mut Frame, area: Rect, ui: &mut Dashboard, visible: &[usize])
                     ("E", "repair"),
                     ("X", "rollback"),
                     ("Y", "diagnose"),
+                    ("C", "Docker"),
                     ("?", "help"),
                 ]
             }
@@ -1605,9 +1646,25 @@ fn actions(frame: &mut Frame, area: Rect, ui: &mut Dashboard, visible: &[usize])
                 ("?", "help"),
             ]
         };
-        let mut spans = Vec::with_capacity(items.len() * 3 + 1);
+        // Show whole hints only and always keep the last one (help): drop
+        // hints from the end of the list until the rest fits.
+        let item_width =
+            |(key, label): &(&str, &str)| key.chars().count() + label.chars().count() + 4;
+        let budget = usize::from(hint_rect.width).saturating_sub(1);
+        let (last, rest) = items.split_last().expect("hint list is never empty");
+        let mut used = item_width(last);
+        let mut shown: Vec<&(&str, &str)> = Vec::new();
+        for item in rest {
+            if used + item_width(item) > budget {
+                break;
+            }
+            used += item_width(item);
+            shown.push(item);
+        }
+        shown.push(last);
+        let mut spans = Vec::with_capacity(shown.len() * 3 + 1);
         spans.push(span(DIM, " "));
-        for (i, (key, label)) in items.iter().enumerate() {
+        for (i, (key, label)) in shown.into_iter().enumerate() {
             if i > 0 {
                 spans.push(span(DIM, "   "));
             }
@@ -1649,7 +1706,8 @@ mod tests {
             (2, Section::Jobs, "F2 Tác vụ", "F2 Jobs"),
             (3, Section::History, "F3 Lịch sử", "F3 History"),
             (4, Section::Settings, "F4 Cài đặt", "F4 Settings"),
-            (5, Section::About, "F5 Giới thiệu", "F5 About"),
+            (5, Section::Docker, "F5 Docker", "F5 Docker"),
+            (6, Section::About, "F6 Giới thiệu", "F6 About"),
         ];
 
         for (key, section, vietnamese, english) in tabs {
@@ -1816,7 +1874,7 @@ mod tests {
             theme_color(Theme::Light, BG, true)
         );
         ui.key(
-            crossterm::event::KeyCode::F(5),
+            crossterm::event::KeyCode::F(6),
             crossterm::event::KeyModifiers::NONE,
         )
         .unwrap();
@@ -2053,5 +2111,83 @@ mod tests {
         });
         assert_eq!(ui.jobs[0].outcome, Some(Outcome::Updated));
         assert_eq!(ui.jobs[0].percent, None);
+    }
+
+    #[test]
+    fn docker_tab_lists_confirms_and_updates_demo_containers() {
+        let dir = tempfile::tempdir().unwrap();
+        let args = Args::parse_from([
+            "deguenv",
+            "--demo",
+            "--data-dir",
+            dir.path().to_str().unwrap(),
+        ]);
+        let app = App::load(args).unwrap();
+        let (sender, receiver) = bounded(256);
+        let mut ui = Dashboard::new(app, Arc::new(AtomicBool::new(false)), sender);
+        let drain = |ui: &mut Dashboard, until: &dyn Fn(&Dashboard) -> bool| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            while !until(ui) && std::time::Instant::now() < deadline {
+                if let Ok(message) = receiver.recv_timeout(std::time::Duration::from_millis(50)) {
+                    ui.message(message);
+                }
+            }
+            assert!(until(ui), "timed out");
+        };
+        ui.key(KeyCode::Char('c'), KeyModifiers::NONE).unwrap();
+        assert!(ui.section() == Section::Docker);
+        drain(&mut ui, &|ui| !ui.docker.busy() && !ui.docker.containers.is_empty());
+        for (width, height) in [(44, 16), (80, 24), (140, 42)] {
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            terminal.draw(|frame| draw(frame, &mut ui)).unwrap();
+            let screen = terminal.backend().to_string();
+            assert!(screen.contains("erp-api-1"), "{width}×{height}\n{screen}");
+            assert!(screen.contains("Có bản mới"), "{width}×{height}\n{screen}");
+            assert!(screen.contains("Esc Quay lại"), "{width}×{height}\n{screen}");
+            if width >= 80 {
+                assert!(screen.contains("F5 Docker") && screen.contains("F6 Giới thiệu"));
+            }
+            if width >= 140 {
+                assert!(screen.contains("docker compose -p konexforge-erp"), "{screen}");
+            }
+        }
+        // A container that cannot be recreated safely explains why instead.
+        let blocked = ui
+            .docker
+            .containers
+            .iter()
+            .position(|c| c.blocker.is_some())
+            .unwrap();
+        ui.docker.cursor = blocked;
+        ui.key(KeyCode::Char('u'), KeyModifiers::NONE).unwrap();
+        assert!(ui.docker.confirm.is_none());
+        assert!(ui.status.contains("--rm"), "{}", ui.status);
+        // Confirm, cancel, then confirm and run the focused update.
+        ui.docker.cursor = 0;
+        ui.key(KeyCode::Char('u'), KeyModifiers::NONE).unwrap();
+        assert_eq!(ui.docker.confirm.as_ref().map(Vec::len), Some(1));
+        let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+        terminal.draw(|frame| draw(frame, &mut ui)).unwrap();
+        let screen = terminal.backend().to_string();
+        assert!(screen.contains("Cập nhật 1 container"), "{screen}");
+        assert_eq!(ui.hits.docker_confirm.len(), 2);
+        ui.key(KeyCode::Esc, KeyModifiers::NONE).unwrap();
+        assert!(ui.docker.confirm.is_none() && ui.section() == Section::Docker);
+        ui.key(KeyCode::Char('u'), KeyModifiers::NONE).unwrap();
+        ui.key(KeyCode::Enter, KeyModifiers::NONE).unwrap();
+        assert!(ui.docker.run.is_some());
+        drain(&mut ui, &|ui| ui.docker.run.is_none());
+        let name = ui.docker.containers[0].name.clone();
+        assert!(matches!(
+            ui.docker.outcomes.get(&name),
+            Some(super::super::docker_tab::Outcome::Updated(_))
+        ));
+        assert_eq!(ui.docker.containers[0].check, crate::docker::Check::Current);
+        assert!(!ui.docker.logs.is_empty());
+        // Every updatable container can be queued at once with A.
+        ui.key(KeyCode::Char('a'), KeyModifiers::NONE).unwrap();
+        let queued = ui.docker.confirm.take().unwrap();
+        assert!(queued.len() >= 2);
+        assert!(!queued.contains(&ui.docker.containers[blocked].id));
     }
 }

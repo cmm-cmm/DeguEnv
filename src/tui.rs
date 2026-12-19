@@ -1,3 +1,4 @@
+mod docker_tab;
 mod settings;
 mod view;
 
@@ -46,6 +47,7 @@ enum Message {
     Progress(Progress),
     Diagnose(String, Box<DiagnosticReport>),
     Recovered(Result<Vec<Transaction>>),
+    Docker(docker_tab::DockerMessage),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
@@ -57,6 +59,7 @@ pub(super) enum ColorMode {
 
 enum Panel {
     Settings,
+    Docker,
     About,
     Info,
     Jobs,
@@ -90,15 +93,17 @@ enum Section {
     Jobs,
     History,
     Settings,
+    Docker,
     About,
 }
 
 impl Section {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Tools,
         Self::Jobs,
         Self::History,
         Self::Settings,
+        Self::Docker,
         Self::About,
     ];
 
@@ -108,6 +113,7 @@ impl Section {
             Self::Jobs => language.text("Tác vụ", "Jobs"),
             Self::History => language.text("Lịch sử", "History"),
             Self::Settings => language.text("Cài đặt", "Settings"),
+            Self::Docker => "Docker",
             Self::About => language.text("Giới thiệu", "About"),
         }
     }
@@ -295,6 +301,8 @@ struct HitAreas {
     sort: Rect,
     group: Rect,
     catalog: Rect,
+    docker_rows: Rect,
+    docker_confirm: Vec<(Rect, bool)>,
 }
 
 struct Activity {
@@ -373,6 +381,7 @@ struct Dashboard {
     tick: usize,
     monochrome: bool,
     dirty: bool,
+    docker: docker_tab::DockerTab,
 }
 
 pub fn run(mut app: App, cancel: Arc<AtomicBool>) -> Result<()> {
@@ -403,6 +412,7 @@ pub fn run(mut app: App, cancel: Arc<AtomicBool>) -> Result<()> {
     let result = dashboard.event_loop(&mut terminal, &receiver);
     dashboard.cancel.store(true, Ordering::Relaxed);
     dashboard.diagnose_cancel.store(true, Ordering::Relaxed);
+    dashboard.docker.shutdown();
     drop(receiver);
     dashboard.join();
     result
@@ -496,6 +506,7 @@ impl Dashboard {
             tick: 0,
             monochrome,
             dirty: true,
+            docker: docker_tab::DockerTab::default(),
         };
         if !ui.tools.is_empty() {
             ui.reset_cursor(None);
@@ -513,7 +524,7 @@ impl Dashboard {
     }
 
     fn busy(&self) -> bool {
-        self.scanning || self.task.is_some() || self.diagnosing
+        self.scanning || self.task.is_some() || self.diagnosing || self.docker.busy()
     }
 
     fn run_duration(&self) -> Option<Duration> {
@@ -532,7 +543,7 @@ impl Dashboard {
                 self.message(message);
                 self.dirty = true;
             }
-            if self.exiting && self.task.is_none() {
+            if self.exiting && self.task.is_none() && self.docker.run.is_none() {
                 return Ok(());
             }
             let tick_interval = if self.busy() {
@@ -818,6 +829,7 @@ impl Dashboard {
             }
             Message::Log(log) => self.log_dir = Some(log.directory),
             Message::Progress(event) => self.progress(event),
+            Message::Docker(message) => self.docker_message(message),
             Message::Diagnose(id, report) => {
                 self.diagnosing = false;
                 if let Some(Panel::Diagnose {
@@ -1290,6 +1302,7 @@ impl Dashboard {
             Some(Panel::History { .. }) => Section::History,
             Some(Panel::Settings) => Section::Settings,
             Some(Panel::About) => Section::About,
+            Some(Panel::Docker) => Section::Docker,
             _ => Section::Tools,
         }
     }
@@ -1319,6 +1332,8 @@ impl Dashboard {
                 self.show(Panel::Settings)
             }
             Section::Settings => {}
+            Section::Docker if !matches!(self.panel, Some(Panel::Docker)) => self.open_docker(),
+            Section::Docker => {}
             Section::About => self.show(Panel::About),
         }
     }
@@ -1346,6 +1361,7 @@ impl Dashboard {
         if self.can_leave_settings(SettingsExit::Quit) {
             self.exiting = true;
             self.stop();
+            self.docker_stop();
         }
     }
 
@@ -1450,6 +1466,11 @@ impl Dashboard {
     fn key(&mut self, code: KeyCode, modifiers: KeyModifiers) -> Result<()> {
         if code == KeyCode::Char('c') && modifiers.contains(KeyModifiers::CONTROL) {
             self.stop();
+            self.docker_stop();
+            return Ok(());
+        }
+        if self.docker.confirm.is_some() {
+            self.docker_confirm_key(code);
             return Ok(());
         }
         if self.settings_exit.is_some() {
@@ -1595,12 +1616,20 @@ impl Dashboard {
             }
             return Ok(());
         }
+        if matches!(self.panel, Some(Panel::Docker)) {
+            self.docker_key(code, modifiers);
+            return Ok(());
+        }
         if self.panel.is_some() {
             self.panel_key(code);
             return Ok(());
         }
         if matches!(code, KeyCode::Char('s' | 'S')) {
             self.open_section(Section::Settings);
+            return Ok(());
+        }
+        if matches!(code, KeyCode::Char('c' | 'C')) {
+            self.open_section(Section::Docker);
             return Ok(());
         }
         match code {
@@ -2017,6 +2046,41 @@ impl Dashboard {
             }
         }
         if self.settings_exit.is_some() {
+            return Ok(());
+        }
+        if self.docker.confirm.is_some() {
+            if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                && let Some((_, accept)) = self
+                    .hits
+                    .docker_confirm
+                    .iter()
+                    .find(|(rect, _)| rect.contains(position))
+            {
+                self.docker_confirm_key(if *accept {
+                    KeyCode::Enter
+                } else {
+                    KeyCode::Esc
+                });
+            }
+            return Ok(());
+        }
+        if matches!(self.panel, Some(Panel::Docker)) {
+            let rows = self.hits.docker_rows;
+            match mouse.kind {
+                MouseEventKind::ScrollUp => self.docker_key(KeyCode::Up, KeyModifiers::NONE),
+                MouseEventKind::ScrollDown => self.docker_key(KeyCode::Down, KeyModifiers::NONE),
+                MouseEventKind::Down(MouseButton::Left) if rows.contains(position) => {
+                    let index = self.docker.offset + usize::from(mouse.row - rows.y);
+                    if index < self.docker.containers.len() {
+                        self.docker.cursor = index;
+                        if mouse.column < rows.x + 4 {
+                            self.docker_key(KeyCode::Char(' '), KeyModifiers::NONE);
+                            self.docker.cursor = index;
+                        }
+                    }
+                }
+                _ => {}
+            }
             return Ok(());
         }
         if matches!(self.panel, Some(Panel::Settings)) {

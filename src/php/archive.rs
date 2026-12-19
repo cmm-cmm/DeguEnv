@@ -32,6 +32,7 @@ pub(super) fn download(
             .timeout_global(Some(remaining))
             .max_redirects(0)
             .user_agent(concat!("deguenv/", env!("CARGO_PKG_VERSION")))
+            .tls_config(crate::process::tls())
             .build()
             .new_agent();
         let result = transfer(&agent, &release.url, file, &mut expected, cancel, progress);

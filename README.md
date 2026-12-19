@@ -34,6 +34,7 @@ DeguEnv is built by [KonexForge](https://konexforge.com/).
 - **Core runtime & environment management**: Built-in adapters for **Rust (`rustup`)**, **Node.js (WinGet `OpenJS.NodeJS`/`LTS`, `volta`, `fnm`, `nvm`, Scoop, Chocolatey)**, **Python (`pymanager`, `uv`, `pyenv`, WinGet, Scoop, Chocolatey)**, **Go**, **C/C++ (`GCC` via MSYS2/WinLibs/Scoop/Choco, `Clang/LLVM`, `CMake`)**, **Java JDK (Temurin/OpenJDK)**, **.NET SDK**, **PHP Portable (Windows)**, **Composer** (`self-update` + pin/rollback), **Bun**, **Deno** (pin/rollback), **Flutter SDK**, **Ruby**, **Zig**, **PowerShell 7+**, **Docker CLI**, and **GitHub CLI (`gh`)**, plus `.deguenv.json` project runtime verification (`--doctor`).
 - **Visual, responsive TUI**: Bilingual interface (English & Vietnamese), **5 curated themes** (`Obsidian`, `Light`, `Midnight`, `Forest`, `Warm Dark`) with quick-cycling (`Ctrl+T`) plus Monochrome (`--color never`), compact 1-cell monospace indicators, persistent UI preferences, animated live scan and sub-stage progress tracking (`Downloading -> Verifying -> Installing -> Verify`), KPI metric cards, interactive plan preview with per-item toggles (`P`), `MAJOR` safety confirmation modal on Update All (`A`), inline per-tool policy editing in Tool Details, save-selection-as-group (`Shift+G`), live `PATH`/permission diagnostics (`Y`), interactive session history drill-down (`H`), and live worker scaling (`+/-`).
 - **Safe & recoverable updates**: Cross-process resource locking, durable transaction journals, distinct `UpdateFailed` status for accurate retry (`T`), automatic secret redaction (tokens, passwords, URL credentials, `npm_*` tokens), version pinning & rollback (`npm`, `pnpm`, `Cargo`, `.NET`, `Deno`, `PHP portable`, `customTools`), and guided/automated failure repair (`--fix`).
+- **Docker container updates**: The `F5` Docker tab lists every container, asks each image's registry whether the tag now points to a newer image (anonymous Registry v2 lookups with a `docker buildx imagetools` fallback for private registries), hints at newer tags with the same shape (`16.2-alpine` → `17.1-alpine`), and updates on your confirmation. Compose services run `docker compose pull` + `up -d --no-deps`; standalone containers are recreated with the same ports, volumes, networks, environment, limits and restart policy, and the old container is put back automatically if the new one fails to start or becomes unhealthy.
 - **Windows-first polish**: Embedded Windows executable icon & product metadata (`deguenv.ico`), Windows Task Scheduler integration, desktop notifications, and atomic Windows Portable PHP runtime upgrades with SHA-256 verification and automatic rollback.
 
 ---
@@ -96,6 +97,7 @@ cargo install --path . --locked
 | **.NET, Cargo & Homebrew** | `.NET` global tools, `Cargo` binaries, `Homebrew` formulae and casks |
 | **Portable PHP (Windows)** | Pinned Windows portable runtime with patch/revision updates, backup, and rollback |
 | **Custom Tools** | User-defined executables and safe argument arrays for check, update, pin, and rollback |
+| **Docker containers** | Containers from Docker Hub, GHCR, Quay, MCR, local and private registries; Compose services and standalone containers |
 
 ---
 
@@ -103,7 +105,7 @@ cargo install --path . --locked
 
 Run `deguenv` in any interactive terminal:
 
-- **Navigation** — `F1` Tools, `F2` Jobs, `F3` History, `F4` Settings, `F5` About. Each tab is also clickable. From the Tools screen, `W`, `H`, and `S` also open Jobs, History, and Settings.
+- **Navigation** — `F1` Tools, `F2` Jobs, `F3` History, `F4` Settings, `F5` Docker, `F6` About. Each tab is also clickable. From the Tools screen, `W`, `H`, `S`, and `C` also open Jobs, History, Settings, and Docker.
 - **Browse, Search & Filter**:
   - `↑/↓` or `J/K` to navigate, `Space` to toggle selection, `Ctrl+A` to select all eligible tools in the active filter.
   - `/` to search (supports `←/→`, `Ctrl+U`, `Ctrl+W`), `V` to cycle status filters (`All / Updates / Running / Attention / Selected`), `O` to sort (`Group / Status / Name A–Z / Source / Priority`), `g` to switch configured groups (including `"Runtimes"`, `"AI CLI"`, `"Git tools"`, `"npm"`), `Shift+G` to save checked tools as a new group, `Z` to toggle the full supported catalog.
@@ -148,6 +150,37 @@ deguenv --check --report report.json
 ```
 
 Exit codes: `0` success, `1` error or failed check/update, `130` cancelled.
+
+---
+
+## Docker Containers
+
+Open the Docker tab with `F5` (or `C` from the Tools screen). DeguEnv reads containers through the Docker CLI, so it works with Docker Desktop and Docker Engine alike.
+
+| Status | Meaning |
+| --- | --- |
+| `↑ Update` | The registry has a newer image for the container's tag |
+| `↑ Pulled, recreate` | A newer image for the tag is already pulled; the container still runs the old one |
+| `✓ Up to date` | The container runs the newest image for its tag |
+| `= Pinned digest` | The container uses `image@sha256:…`, which never moves |
+| `· Local image` | Built or loaded locally, nothing to compare with |
+| `! Check later` | The registry could not be reached or needs `docker login` |
+
+Keys: `U` updates the focused container, `N` the selected ones (`Space`, `Ctrl+A`), `A` every container with an update, `R` checks the registries again and `C` stops a run. Every update asks for confirmation first and shows the exact commands in the details pane.
+
+How an update works:
+
+- **Compose services** — `docker compose -p <project> --project-directory <dir> -f <files> pull <service>`, then `up -d --no-deps <service>`, using the project's own compose files.
+- **Standalone containers** — `docker pull`, `docker stop`, `docker rename <name> <name>-deguenv-backup`, `docker create` with the settings read from `docker inspect` (values inherited from the old image are left out so the new image's defaults apply; anonymous volumes are re-attached by name), `docker network connect` for extra networks, `docker start`, then a health check. On any failure the new container is removed and the backup is renamed and started again. The backup is removed only after the new container runs.
+- The tag never changes. A newer tag (`1.27` → `1.29`) is shown as a hint for you to change yourself.
+- Containers DeguEnv cannot reproduce safely (`--rm`, Swarm or Kubernetes managed, unusual storage or device options, compose files missing on this machine) are marked for a manual update instead. Add the label `deguenv.update=false` to skip a container entirely.
+
+```powershell
+deguenv --docker                     # list containers and check registries
+deguenv --docker --json
+deguenv --docker-update web          # show the plan for one container
+deguenv --docker-update all --yes    # update every container with a newer image
+```
 
 ---
 

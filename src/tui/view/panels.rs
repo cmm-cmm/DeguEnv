@@ -37,7 +37,7 @@ pub(super) fn draw_panel(
     ])
     .areas(area);
     let (label, context, options, help): (&str, Option<&str>, Vec<&str>, &str) = match panel {
-        Panel::Settings => unreachable!("Settings has its own view"),
+        Panel::Settings | Panel::Docker => unreachable!("Settings and Docker have their own views"),
         Panel::About => (Section::About.label(language), None, vec![], ""),
         Panel::Info => {
             let mut opts = vec![
@@ -172,7 +172,7 @@ pub(super) fn draw_panel(
         frame.render_widget(Paragraph::new(Line::from(parts)), tabs);
     }
     let scroll_max = match panel {
-        Panel::Settings => unreachable!("Settings has its own view"),
+        Panel::Settings | Panel::Docker => unreachable!("Settings and Docker have their own views"),
         Panel::About => text_panel(
             frame,
             body,
@@ -1204,20 +1204,39 @@ fn help_lines(language: Language) -> Vec<Line<'static>> {
             ][..],
         ),
         (
-            language.text("Điều hướng", "Navigation"),
+            "Docker (F5)",
             &[
                 (
-                    "F1–F5",
+                    "U · N · A",
                     language.text(
-                        "Công cụ / Tác vụ / Lịch sử / Cài đặt / Giới thiệu",
-                        "Tools / Jobs / History / Settings / About",
+                        "Cập nhật container đang trỏ, các container đã chọn hoặc mọi container có bản mới (hỏi xác nhận trước)",
+                        "Update the focused, selected, or every container with a newer image (asks first)",
                     ),
                 ),
                 (
-                    "W · H · S",
+                    "R · C",
                     language.text(
-                        "Từ Công cụ: mở Tác vụ, Lịch sử hoặc Cài đặt",
-                        "From Tools: open Jobs, History, or Settings",
+                        "Kiểm tra lại registry, hoặc dừng lượt cập nhật (container đang dở được khôi phục)",
+                        "Check registries again, or stop the run (the container in progress is restored)",
+                    ),
+                ),
+            ][..],
+        ),
+        (
+            language.text("Điều hướng", "Navigation"),
+            &[
+                (
+                    "F1–F6",
+                    language.text(
+                        "Công cụ / Tác vụ / Lịch sử / Cài đặt / Docker / Giới thiệu",
+                        "Tools / Jobs / History / Settings / Docker / About",
+                    ),
+                ),
+                (
+                    "W · H · S · C",
+                    language.text(
+                        "Từ Công cụ: mở Tác vụ, Lịch sử, Cài đặt hoặc Docker",
+                        "From Tools: open Jobs, History, Settings, or Docker",
                     ),
                 ),
                 (

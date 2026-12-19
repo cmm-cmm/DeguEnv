@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Docker tab (`F5`, or `C` from Tools)**: lists containers, checks each image's registry for a newer image behind the same tag (Docker Hub, GHCR, Quay, MCR, loopback and private registries; anonymous Registry v2 lookups with a `docker buildx imagetools` fallback that uses `docker login` credentials), hints at newer tags with the same shape, and updates containers after confirmation. Compose services use `docker compose pull` + `up -d --no-deps`; standalone containers are recreated from `docker inspect` with automatic rollback to the old container if the new one fails to start, exits or turns unhealthy. Updates are recorded in History and the session logs.
+- `--docker` and `--docker-update <NAME|all>` (plan by default, `--yes` to run, `--dry-run`, `--json`) for scripts.
+- Label `deguenv.update=false` to keep a container out of updates.
+
+### Changed
+- About moved from `F5` to `F6`; Docker takes `F5`.
+- The top tab bar now picks the richest style that fits, so no tab is cut off at 80 columns, and the Tools hint bar drops whole hints instead of truncating the last one.
+- HTTPS checks trust the operating system's certificate store, so company proxies with TLS inspection and private registries with their own root certificate work.
+
+### Fixed
+- Java was reported as `127.0.0.1` when `JAVA_TOOL_OPTIONS` was set, because the JVM's "Picked up …" line was read as the version.
+- `--check` text output keeps its columns aligned when a version is longer than 14 characters (for example `13.3.0-6ubuntu2`).
+
 ## [0.2.2] - 2026-12-16
 
 ### Fixed

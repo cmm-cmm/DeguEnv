@@ -321,6 +321,7 @@ impl Scanner<'_> {
             .timeout_connect(Some(Duration::from_secs(8)))
             .timeout_recv_response(Some(Duration::from_secs(15)))
             .user_agent(concat!("deguenv/", env!("CARGO_PKG_VERSION")))
+            .tls_config(crate::process::tls())
             .build()
             .new_agent();
         let need_php = !self.config.disabled("php")
@@ -1168,6 +1169,7 @@ impl Scanner<'_> {
                 .timeout_recv_response(Some(Duration::from_secs(15)))
                 .max_redirects(0)
                 .user_agent(concat!("deguenv/", env!("CARGO_PKG_VERSION")))
+                .tls_config(crate::process::tls())
                 .build()
                 .new_agent();
             if let Err(error) =
