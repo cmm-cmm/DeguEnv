@@ -2136,19 +2136,27 @@ mod tests {
         };
         ui.key(KeyCode::Char('c'), KeyModifiers::NONE).unwrap();
         assert!(ui.section() == Section::Docker);
-        drain(&mut ui, &|ui| !ui.docker.busy() && !ui.docker.containers.is_empty());
+        drain(&mut ui, &|ui| {
+            !ui.docker.busy() && !ui.docker.containers.is_empty()
+        });
         for (width, height) in [(44, 16), (80, 24), (140, 42)] {
             let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
             terminal.draw(|frame| draw(frame, &mut ui)).unwrap();
             let screen = terminal.backend().to_string();
             assert!(screen.contains("erp-api-1"), "{width}×{height}\n{screen}");
             assert!(screen.contains("Có bản mới"), "{width}×{height}\n{screen}");
-            assert!(screen.contains("Esc Quay lại"), "{width}×{height}\n{screen}");
+            assert!(
+                screen.contains("Esc Quay lại"),
+                "{width}×{height}\n{screen}"
+            );
             if width >= 80 {
                 assert!(screen.contains("F5 Docker") && screen.contains("F6 Giới thiệu"));
             }
             if width >= 140 {
-                assert!(screen.contains("docker compose -p konexforge-erp"), "{screen}");
+                assert!(
+                    screen.contains("docker compose -p konexforge-erp"),
+                    "{screen}"
+                );
             }
         }
         // A container that cannot be recreated safely explains why instead.
