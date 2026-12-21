@@ -8,7 +8,7 @@
 > Author: KonexForge (https://konexforge.com/)
 > License: MIT License (free and open source)
 > Platforms: Windows x64 and Linux x64 / ARM64 (glibc)
-> Current release: v0.3.0
+> Current release: v0.3.1
 
 ---
 

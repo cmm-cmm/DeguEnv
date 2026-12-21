@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-21
+
+### Added
+- **Docker tab search, filter & detail scrolling (`F5`)**: press `/` to search containers live (with bracketed paste & `Esc` clearing), `V` to cycle status filters (`All / Updates / Running / Attention`), and `[` / `]` or mouse wheel over the Details pane to scroll long update plans.
+- **Direct `.NET` global tools filesystem discovery**: reads `~/.dotnet/tools/.store/` directly instead of spawning the .NET CLR (`dotnet tool list -g`) on every scan, with automatic fallback.
+- **Cross-process Docker container locks**: prevents concurrent DeguEnv sessions from updating the same container simultaneously.
+- **English localization in Docker TUI**: translates Docker daemon, registry, and blocker messages cleanly when English UI is selected.
+
+### Changed
+- **Faster scans (~48% faster cached `--check`, ~33% faster `--refresh`)**: parallelized non-WinGet runtimes (`rust`, `bun`, `deno`, `composer`, `flutter`) into Phase 1 alongside package-manager inventories and added a 120s short-TTL cache for `winget list` (invalidated automatically after any WinGet update).
+- **Zero idle mouse-move redraws**: TUI now ignores `MouseEventKind::Moved` events instead of redrawing the entire frame on cursor hover.
+- **Modularized Docker implementation**: extracted `src/docker/update.rs` and `src/docker/demo.rs`, and added `timeout_recv_response` (12s) + per-page cancellation checks + per-repository tag deduplication + 64-item `docker inspect` batching.
+- **Website showcase**: added an interactive `Docker (F5)` mode to the homepage workbench and a Docker Container Updater Bento card.
+
+### Fixed
+- Fixed `--docker-update --yes --json` emitting plain-text progress lines to `stdout` before JSON output, and fixed `--demo --docker-update ... --plan` returning empty steps.
+- Fixed Docker confirmation modal mouse handling so clicking navigation tabs (`F1–F6`) cannot escape the confirmation dialog or leave it stuck behind another tab.
+- Fixed MSYS2 `gcc` showing `CHECK+UPD` when already up to date (`CURRENT`), and cached `pacman -Si` lookups for MSYS2 `gcc`, `clang`, and `cmake`.
+- Fixed WinGet inventory skipping machines that only had WinGet-managed runtimes (e.g. Node.js, PowerShell, Docker) without `git`/`gh`.
+- Hardened standalone Docker container recreation to check for existing `<name>-deguenv-backup` before `docker stop`, inspect the pulled reference consistently, fall back to `docker compose ps -q` when verifying Compose updates, and avoid empty-list `Checking` flicker.
+
 ## [0.3.0] - 2026-12-19
 
 ### Added

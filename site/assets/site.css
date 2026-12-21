@@ -588,6 +588,115 @@ code {
 }
 .tui-tag.upd { color: var(--t-warn); border: 1px solid color-mix(in srgb, var(--t-warn) 45%, transparent); }
 .tui-tag.ok { color: var(--t-ok); border: 1px solid color-mix(in srgb, var(--t-ok) 45%, transparent); }
+.tui-tag.pin { color: var(--violet); border: 1px solid color-mix(in srgb, var(--violet) 45%, transparent); }
+.tui-tag.blk { color: var(--rose); border: 1px solid color-mix(in srgb, var(--rose) 45%, transparent); }
+.tui-plan-list {
+  margin: 0;
+  padding: 8px 10px;
+  list-style: none;
+  border-radius: 8px;
+  background: var(--t-bg);
+  border: 1px solid var(--t-line);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--t-muted);
+  display: grid;
+  gap: 3px;
+  overflow-x: auto;
+}
+.tui-plan-list li { white-space: nowrap; }
+.tui-plan-list b { color: var(--t-accent); }
+.tui-nav-btn {
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+
+/* ================= Dedicated Docker Showcase ================= */
+.docker-showcase {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.docker-pillars {
+  display: grid;
+  gap: 12px;
+}
+.docker-pillar {
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  transition: border-color 0.15s;
+}
+.docker-pillar:hover { border-color: var(--border-strong); }
+.docker-pillar h3 {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.docker-pillar p { margin: 0; font-size: 0.92rem; color: var(--ink-muted); }
+.docker-tracks {
+  display: grid;
+  gap: 14px;
+}
+.track-card {
+  padding: 20px;
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.track-card.highlight {
+  border-color: var(--border-strong);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cyan) 8%, var(--surface)), var(--surface));
+}
+.track-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.track-head h3 { margin: 0; font-size: 1.08rem; }
+.track-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font: 600 11.5px/1.2 var(--mono);
+}
+.tf-node {
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--ink);
+}
+.tf-node.ok { border-color: rgba(52, 211, 153, 0.45); color: var(--green); }
+.tf-node.warn { border-color: rgba(255, 138, 61, 0.45); color: var(--orange); }
+.tf-arrow { color: var(--cyan-hi); font-weight: 800; }
+.docker-cli-box {
+  padding: 16px 18px;
+  border-radius: var(--radius-xl);
+  background: var(--code-bg);
+  border: 1px solid rgba(138, 155, 173, 0.22);
+  color: #dce7f5;
+  font: 12.5px/1.65 var(--mono);
+  overflow-x: auto;
+}
+.docker-cli-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  font-size: 11.5px;
+  color: #93a7c2;
+}
 
 .tui-detail { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .tui-kv { display: grid; grid-template-columns: 92px 1fr; gap: 5px 10px; font-size: 12px; }
@@ -969,7 +1078,7 @@ section.band { padding: 78px 0; }
 /* ================= Tactile Keycap Sheet ================= */
 .keycap-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
 .key-group {
@@ -1102,6 +1211,7 @@ kbd {
 @media (max-width: 1020px) {
   .dock-nav { display: none; }
   .tui-grid { grid-template-columns: 1fr; }
+  .docker-showcase { grid-template-columns: 1fr; }
   .telemetry { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bento { grid-template-columns: 1fr; }
   .span-4, .span-3, .span-2 { grid-column: auto; }
