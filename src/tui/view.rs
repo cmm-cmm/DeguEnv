@@ -2215,5 +2215,27 @@ mod tests {
         let queued = ui.docker.confirm.take().unwrap();
         assert!(queued.len() >= 2);
         assert!(!queued.contains(&ui.docker.containers[blocked].id));
+        // Search (/), status filter (V), and Esc clearing work inside Docker tab.
+        ui.key(KeyCode::Char('/'), KeyModifiers::NONE).unwrap();
+        assert!(ui.docker.searching);
+        for ch in "nginx".chars() {
+            ui.key(KeyCode::Char(ch), KeyModifiers::NONE).unwrap();
+        }
+        ui.key(KeyCode::Enter, KeyModifiers::NONE).unwrap();
+        assert!(!ui.docker.searching);
+        assert_eq!(ui.docker.visible().len(), 1);
+        assert_eq!(ui.docker.focused().unwrap().name, "nginx-proxy");
+        ui.key(KeyCode::Esc, KeyModifiers::NONE).unwrap();
+        assert!(ui.docker.query.is_empty());
+        assert_eq!(ui.docker.visible().len(), ui.docker.containers.len());
+        ui.key(KeyCode::Char('v'), KeyModifiers::NONE).unwrap();
+        assert!(
+            ui.docker
+                .visible()
+                .iter()
+                .all(|&i| ui.docker.containers[i].has_update())
+        );
+        ui.key(KeyCode::Esc, KeyModifiers::NONE).unwrap();
+        assert_eq!(ui.docker.visible().len(), ui.docker.containers.len());
     }
 }

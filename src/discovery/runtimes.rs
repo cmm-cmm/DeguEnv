@@ -15,19 +15,19 @@ struct NodeDistEntry {
     lts: Value,
 }
 
-pub(super) const RUNTIME_IDS: &[&str] = &[
-    "rust",
+/// Runtimes that never consult WinGet inventory and can run in Phase 1 alongside
+/// package-manager inventories and builtin version probes.
+pub(super) const PHASE1_RUNTIME_IDS: &[&str] = &["rust", "bun", "deno", "composer", "flutter"];
+
+/// Runtimes that may use WinGet inventory once Phase 1 completes.
+pub(super) const PHASE2_RUNTIME_IDS: &[&str] = &[
     "node",
     "python",
     "go",
-    "bun",
-    "deno",
-    "composer",
     "java",
     "dotnet-sdk",
     "pwsh",
     "docker",
-    "flutter",
     "ruby",
     "zig",
     "gcc",

@@ -6,8 +6,8 @@ pub(crate) use self::fast_local::{
     windows_npm_cli,
 };
 use self::{
-    fast_local::{fast_cargo_inventory, fast_npm_inventory},
-    runtimes::RUNTIME_IDS,
+    fast_local::{fast_cargo_inventory, fast_dotnet_inventory, fast_npm_inventory},
+    runtimes::{PHASE1_RUNTIME_IDS, PHASE2_RUNTIME_IDS},
 };
 use crate::{
     inventory::{self, Package},
@@ -338,7 +338,7 @@ impl Scanner<'_> {
                 .is_none_or(|profile| profile.enabled)
             && (self.config.php.is_some() || find("php").is_some() || self.all_supported);
         self.notify(&format!("Đang quét {} nguồn gói & CLI…", managers.len()));
-        let ((inventories, builtin_versions), php_tool) = pool.install(|| {
+        let ((inventories, builtin_versions), (php_tool, phase1_runtimes)) = pool.install(|| {
             rayon::join(
                 || {
                     rayon::join(
@@ -372,7 +372,17 @@ impl Scanner<'_> {
                         },
                     )
                 },
-                || need_php.then(|| self.php()),
+                || {
+                    rayon::join(
+                        || need_php.then(|| self.php()),
+                        || {
+                            PHASE1_RUNTIME_IDS
+                                .par_iter()
+                                .filter_map(|id| self.runtime(id, None, &agent))
+                                .collect::<Vec<_>>()
+                        },
+                    )
+                },
             )
         });
         let mut inputs = Vec::new();
@@ -437,17 +447,21 @@ impl Scanner<'_> {
                 }
             }
         }
-        for &runtime_id in RUNTIME_IDS {
+        for &runtime_id in PHASE2_RUNTIME_IDS {
             inputs.push(Source::Runtime(runtime_id));
         }
-        if let Some(php) = &php_tool
-            && let Some(cb) = self.on_partial
-        {
-            cb(std::slice::from_ref(php));
+        if let Some(cb) = self.on_partial {
+            let mut partial = phase1_runtimes.clone();
+            if let Some(php) = &php_tool {
+                partial.push(php.clone());
+            }
+            if !partial.is_empty() {
+                cb(&partial);
+            }
         }
         self.notify(&format!(
             "Đang đối chiếu phiên bản ({} nguồn)…",
-            inputs.len() + usize::from(php_tool.is_some())
+            inputs.len() + phase1_runtimes.len() + usize::from(php_tool.is_some())
         ));
         let mut tools: Vec<_> = pool.install(|| {
             inputs
@@ -464,6 +478,7 @@ impl Scanner<'_> {
                 })
                 .collect()
         });
+        tools.extend(phase1_runtimes);
         if let Some(php) = php_tool {
             tools.push(php);
         }
@@ -502,7 +517,26 @@ impl Scanner<'_> {
         {
             return Ok(fast);
         }
+        if manager == "dotnet"
+            && let Some(fast) = fast_dotnet_inventory()
+        {
+            return Ok(fast);
+        }
         if manager == "winget" {
+            const WINGET_CACHE_KEY: &str = "inventory:winget";
+            const WINGET_CACHE_TTL_SECS: i64 = 120;
+            if !self.refresh
+                && !self.no_cache
+                && self.config.cache_ttl_seconds > 0
+                && let Some((fetched_at, value)) = self.store.cache_json(WINGET_CACHE_KEY)
+                && (0..WINGET_CACHE_TTL_SECS.min(self.config.cache_ttl_seconds as i64))
+                    .contains(&(chrono::Utc::now().timestamp() - fetched_at))
+                && let Ok(cached_map) =
+                    serde_json::from_value::<BTreeMap<String, (String, String)>>(value)
+            {
+                inventory.winget = cached_map;
+                return Ok(inventory);
+            }
             let result = self.run(&cmd(&[
                 "winget",
                 "list",
@@ -514,6 +548,15 @@ impl Scanner<'_> {
             // APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND is a valid empty inventory.
             if result.code != Some(0x8a150014_u32 as i32) {
                 inventory.winget = parse_winget(result.checked()?);
+            }
+            if !self.no_cache
+                && let Ok(value) = serde_json::to_value(&inventory.winget)
+            {
+                self.store.save_cache_json(
+                    WINGET_CACHE_KEY,
+                    chrono::Utc::now().timestamp(),
+                    &value,
+                );
             }
             return Ok(inventory);
         }
@@ -1931,5 +1974,21 @@ version = "1.90.0 (1159e78c4 2025-09-14)"
         assert!(!rg.managed);
         let local = crates.iter().find(|p| p.name == "localtool").unwrap();
         assert!(local.managed);
+
+        let dotnet_store = dir.path().join(".dotnet/tools/.store");
+        fs::create_dir_all(dotnet_store.join(".stage")).unwrap();
+        let pkg_ver = dotnet_store.join("dotnet-ef/9.0.4");
+        fs::create_dir_all(pkg_ver.join("dotnet-ef/9.0.4/tools/net9.0/any")).unwrap();
+        fs::write(pkg_ver.join("project.assets.json"), "{}").unwrap();
+        fs::write(
+            pkg_ver.join("dotnet-ef/9.0.4/tools/net9.0/any/DotnetToolSettings.xml"),
+            r#"<DotNetCliTool Version="1"><Commands><Command Name="dotnet-ef" EntryPoint="dotnet-ef.dll" Runner="dotnet" /></Commands></DotNetCliTool>"#,
+        )
+        .unwrap();
+        let dotnet_pkgs = fast_local::read_dotnet_store(&dotnet_store).unwrap();
+        assert_eq!(dotnet_pkgs.len(), 1);
+        assert_eq!(dotnet_pkgs[0].name, "dotnet-ef");
+        assert_eq!(dotnet_pkgs[0].version, "9.0.4");
+        assert_eq!(dotnet_pkgs[0].executable.as_deref(), Some("dotnet-ef"));
     }
 }

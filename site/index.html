@@ -210,6 +210,7 @@
           <span class="wb-ident">&gt;_ deguenv · control-plane</span>
           <div class="wb-modes" role="tablist" aria-label="Console view">
             <button type="button" class="wb-mode" role="tab" aria-selected="true" data-wb-mode="tui">Interactive TUI</button>
+            <button type="button" class="wb-mode" role="tab" aria-selected="false" data-wb-mode="docker">Docker (F5)</button>
             <button type="button" class="wb-mode" role="tab" aria-selected="false" data-wb-mode="json">CLI --json</button>
             <button type="button" class="wb-mode" role="tab" aria-selected="false" data-wb-mode="doctor">--doctor</button>
           </div>
@@ -304,7 +305,26 @@
           </div>
         </div>
 
-        <!-- Mode 2: CLI JSON -->
+        <!-- Mode 2: Docker Containers (F5) -->
+        <pre class="wb-code-panel" data-wb-panel="docker" hidden><span class="tok-c"># Check OCI registry digests &amp; safely update Compose or standalone containers</span>
+<span class="tok-k">&gt;</span> deguenv --docker
+Docker Engine 29.1.3
+
+  erp-api-1        ghcr.io/konexforge/erp-api:main   running   <span class="tok-warn">↑ AVAILABLE sha256:999999999999</span>
+  erp-db-1         postgres:16.4-alpine              running   <span class="tok-ok">✓ CURRENT</span>  · newer tag <span class="tok-k">17.2-alpine</span>
+  nginx-proxy      nginx:1.27                        running   <span class="tok-warn">↑ AVAILABLE sha256:777777777777</span>
+  portainer        portainer/portainer-ce:latest     running   <span class="tok-warn">↑ PULLED (awaiting recreate)</span>
+  mailpit          axllent/mailpit@sha256:4a3ef1...  running   <span class="tok-c">= PINNED DIGEST</span>
+
+<span class="tok-c"># Compose services run `docker compose pull` &amp; `up -d --no-deps`; standalone</span>
+<span class="tok-c"># containers rename to backup, recreate from inspect, health-verify, or rollback.</span>
+<span class="tok-k">&gt;</span> deguenv --docker-update nginx-proxy --plan
+  $ docker pull nginx:1.27
+  $ docker stop -t 10 nginx-proxy &amp;&amp; docker rename nginx-proxy nginx-proxy-deguenv-backup
+  $ docker create --name nginx-proxy --publish 443:443/tcp --restart unless-stopped nginx:1.27
+  $ docker start nginx-proxy  <span class="tok-ok">✓ healthy</span>  → docker rm nginx-proxy-deguenv-backup</pre>
+
+        <!-- Mode 3: CLI JSON -->
         <pre class="wb-code-panel" data-wb-panel="json" hidden><span class="tok-c"># Redacted machine-readable output for CI, scripts, and dashboards</span>
 <span class="tok-k">&gt;</span> deguenv --check --group "AI CLI" --json
 {
@@ -478,16 +498,22 @@ Doctor result: 3 passed, 1 mismatch (exit code 1)</pre>
           </div>
         </article>
 
-        <article class="bento-card span-3">
+        <article class="bento-card span-2">
           <span class="bento-kicker">INSTANT SNAPSHOT STARTUP</span>
           <h3>Zero-wait TUI launch with streaming refresh</h3>
           <p>Renders <code>last-scan.json</code> on frame 1 while background workers re-probe in parallel, combining single-pass <code>PATH</code> indexing with direct filesystem inspection for global <code>npm</code> and Cargo binaries.</p>
         </article>
 
-        <article class="bento-card span-3">
+        <article class="bento-card span-2">
+          <span class="bento-kicker">DOCKER CONTAINER UPDATER (F5)</span>
+          <h3>Safe Compose &amp; standalone container updates with rollback</h3>
+          <p>Checks OCI Registry v2 digests without burning Docker Hub pull limits (with <code>docker buildx</code> fallback for private registries). Updates Compose services via project files, or recreates standalone containers from <code>docker inspect</code> with automatic backup-and-restore on failure.</p>
+        </article>
+
+        <article class="bento-card span-2">
           <span class="bento-kicker">DURABLE RECOVERY &amp; REDACTION</span>
           <h3>Locks, journals, rollback &amp; secret scrubbing</h3>
-          <p>Cross-process resource locks prevent concurrent corruption; interrupted runs recover from the journal (<code>R</code>); <code>MAJOR</code> bumps prompt before Update All (<code>A</code>); and tokens/passwords are stripped from all logs and JSON reports.</p>
+          <p>Cross-process resource locks prevent concurrent corruption across runtimes and Docker containers; interrupted runs recover from the journal (<code>R</code>); <code>MAJOR</code> bumps prompt before Update All (<code>A</code>); and tokens/passwords are stripped from all logs and JSON reports.</p>
         </article>
       </div>
     </div>

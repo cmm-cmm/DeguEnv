@@ -3,6 +3,7 @@
 use super::{Dashboard, Message, Panel};
 use crate::{
     docker::{self, Check, Container, Remote, Updated},
+    model::Language,
     process::redact,
     state::{Log, Session},
 };
@@ -59,6 +60,48 @@ pub(super) struct Run {
     pub started: Instant,
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum DockerFilter {
+    #[default]
+    All,
+    Updates,
+    Running,
+    Issues,
+}
+
+impl DockerFilter {
+    pub fn next(self) -> Self {
+        match self {
+            Self::All => Self::Updates,
+            Self::Updates => Self::Running,
+            Self::Running => Self::Issues,
+            Self::Issues => Self::All,
+        }
+    }
+
+    pub fn label(self, language: Language) -> &'static str {
+        match self {
+            Self::All => language.text("Tất cả", "All"),
+            Self::Updates => language.text("Cập nhật", "Updates"),
+            Self::Running => language.text("Đang chạy", "Running"),
+            Self::Issues => language.text("Cần chú ý", "Attention"),
+        }
+    }
+
+    fn matches(self, container: &Container) -> bool {
+        match self {
+            Self::All => true,
+            Self::Updates => container.has_update(),
+            Self::Running => container.running(),
+            Self::Issues => {
+                matches!(container.check, Check::Failed { .. })
+                    || container.blocker.is_some()
+                    || container.health.as_deref() == Some("unhealthy")
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct DockerTab {
     pub containers: Vec<Container>,
@@ -72,6 +115,11 @@ pub(super) struct DockerTab {
     pub loaded: bool,
     pub cursor: usize,
     pub offset: usize,
+    pub filter: DockerFilter,
+    pub query: String,
+    pub searching: bool,
+    pub detail_scroll: u16,
+    pub detail_scroll_max: u16,
     pub selected: BTreeSet<String>,
     /// Container IDs waiting for the user's confirmation.
     pub confirm: Option<Vec<String>>,
@@ -89,8 +137,29 @@ impl DockerTab {
         self.listing || self.checking || self.run.is_some()
     }
 
+    pub fn visible(&self) -> Vec<usize> {
+        let q = self.query.trim().to_lowercase();
+        self.containers
+            .iter()
+            .enumerate()
+            .filter(|(_, container)| {
+                self.filter.matches(container)
+                    && (q.is_empty()
+                        || container.name.to_lowercase().contains(&q)
+                        || container.image.to_lowercase().contains(&q)
+                        || container.compose.as_ref().is_some_and(|c| {
+                            c.project.to_lowercase().contains(&q)
+                                || c.service.to_lowercase().contains(&q)
+                        }))
+            })
+            .map(|(index, _)| index)
+            .collect()
+    }
+
     pub fn focused(&self) -> Option<&Container> {
-        self.containers.get(self.cursor)
+        let visible = self.visible();
+        let index = *visible.get(self.cursor).or_else(|| visible.first())?;
+        self.containers.get(index)
     }
 
     pub fn targets(&self) -> Vec<&Container> {
@@ -334,35 +403,103 @@ impl Dashboard {
     }
 
     pub(super) fn docker_key(&mut self, code: KeyCode, modifiers: KeyModifiers) {
-        let len = self.docker.containers.len();
+        if self.docker.searching {
+            let tab = &mut self.docker;
+            match code {
+                KeyCode::Esc | KeyCode::Enter => tab.searching = false,
+                KeyCode::Char('u') if modifiers.contains(KeyModifiers::CONTROL) => {
+                    tab.query.clear();
+                    tab.cursor = 0;
+                    tab.offset = 0;
+                    tab.detail_scroll = 0;
+                }
+                KeyCode::Backspace => {
+                    tab.query.pop();
+                    tab.cursor = 0;
+                    tab.offset = 0;
+                    tab.detail_scroll = 0;
+                }
+                KeyCode::Char(ch) if !modifiers.contains(KeyModifiers::CONTROL) => {
+                    tab.query.push(ch);
+                    tab.cursor = 0;
+                    tab.offset = 0;
+                    tab.detail_scroll = 0;
+                }
+                _ => {}
+            }
+            return;
+        }
+        let visible = self.docker.visible();
+        let len = visible.len();
         let tab = &mut self.docker;
         match code {
-            KeyCode::Up | KeyCode::Char('k') => tab.cursor = tab.cursor.saturating_sub(1),
-            KeyCode::Down | KeyCode::Char('j') => {
-                tab.cursor = (tab.cursor + 1).min(len.saturating_sub(1))
+            KeyCode::Up | KeyCode::Char('k') => {
+                let next = tab.cursor.saturating_sub(1);
+                if next != tab.cursor {
+                    tab.cursor = next;
+                    tab.detail_scroll = 0;
+                }
             }
-            KeyCode::PageUp => tab.cursor = tab.cursor.saturating_sub(10),
-            KeyCode::PageDown => tab.cursor = (tab.cursor + 10).min(len.saturating_sub(1)),
-            KeyCode::Home => tab.cursor = 0,
-            KeyCode::End => tab.cursor = len.saturating_sub(1),
+            KeyCode::Down | KeyCode::Char('j') => {
+                let next = (tab.cursor + 1).min(len.saturating_sub(1));
+                if next != tab.cursor {
+                    tab.cursor = next;
+                    tab.detail_scroll = 0;
+                }
+            }
+            KeyCode::PageUp => {
+                tab.cursor = tab.cursor.saturating_sub(10);
+                tab.detail_scroll = 0;
+            }
+            KeyCode::PageDown => {
+                tab.cursor = (tab.cursor + 10).min(len.saturating_sub(1));
+                tab.detail_scroll = 0;
+            }
+            KeyCode::Home => {
+                tab.cursor = 0;
+                tab.detail_scroll = 0;
+            }
+            KeyCode::End => {
+                tab.cursor = len.saturating_sub(1);
+                tab.detail_scroll = 0;
+            }
+            KeyCode::Char('[') => {
+                tab.detail_scroll = tab.detail_scroll.saturating_sub(2);
+            }
+            KeyCode::Char(']') => {
+                tab.detail_scroll = (tab.detail_scroll + 2).min(tab.detail_scroll_max);
+            }
+            KeyCode::Char('/') => {
+                tab.searching = true;
+            }
+            KeyCode::Char('v' | 'V') => {
+                tab.filter = tab.filter.next();
+                tab.cursor = 0;
+                tab.offset = 0;
+                tab.detail_scroll = 0;
+            }
             KeyCode::Char(' ') => {
-                if let Some(container) = tab.containers.get(tab.cursor)
+                if let Some(&idx) = visible.get(tab.cursor)
+                    && let Some(container) = tab.containers.get(idx)
                     && container.updatable()
                     && !tab.selected.remove(&container.id)
                 {
                     tab.selected.insert(container.id.clone());
                 }
                 tab.cursor = (tab.cursor + 1).min(len.saturating_sub(1));
+                tab.detail_scroll = 0;
             }
             KeyCode::Char('a') if modifiers.contains(KeyModifiers::CONTROL) => {
-                let ids: Vec<String> = tab
-                    .containers
+                let ids: Vec<String> = visible
                     .iter()
+                    .filter_map(|&idx| tab.containers.get(idx))
                     .filter(|c| c.updatable())
                     .map(|c| c.id.clone())
                     .collect();
                 if ids.iter().all(|id| tab.selected.contains(id)) {
-                    tab.selected.clear();
+                    for id in ids {
+                        tab.selected.remove(&id);
+                    }
                 } else {
                     tab.selected.extend(ids);
                 }
@@ -382,10 +519,9 @@ impl Dashboard {
                 self.docker_request(ids);
             }
             KeyCode::Char('a' | 'A') => {
-                let ids = self
-                    .docker
-                    .containers
+                let ids = visible
                     .iter()
+                    .filter_map(|&idx| self.docker.containers.get(idx))
                     .filter(|c| c.updatable())
                     .map(|c| c.id.clone())
                     .collect();
@@ -499,6 +635,7 @@ impl Dashboard {
             let result = (|| -> Result<Session> {
                 let log = Log::new(&store)?;
                 let updater = docker::Updater {
+                    store: Some(&store),
                     timeout,
                     cancel: &thread_cancel,
                     demo,

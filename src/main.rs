@@ -906,6 +906,7 @@ fn run_docker(app: &App, cancel: &AtomicBool) -> Result<u8> {
     }
     let log = Log::new(&app.store)?;
     let updater = docker::Updater {
+        store: Some(&app.store),
         timeout,
         cancel,
         demo: args.demo,

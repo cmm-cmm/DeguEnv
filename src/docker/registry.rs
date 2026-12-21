@@ -40,6 +40,7 @@ impl Registry {
         let agent = ureq::Agent::config_builder()
             .timeout_global(Some(timeout))
             .timeout_connect(Some(timeout.min(Duration::from_secs(8))))
+            .timeout_recv_response(Some(timeout.min(Duration::from_secs(12))))
             .http_status_as_error(false)
             .max_redirects(5)
             .user_agent(concat!("deguenv/", env!("CARGO_PKG_VERSION")))

@@ -180,6 +180,7 @@
           <span class="wb-ident">&gt;_ deguenv · control-plane</span>
           <div class="wb-modes" role="tablist" aria-label="Chế độ xem">
             <button type="button" class="wb-mode" role="tab" aria-selected="true" data-wb-mode="tui">TUI Tương tác</button>
+            <button type="button" class="wb-mode" role="tab" aria-selected="false" data-wb-mode="docker">Docker (F5)</button>
             <button type="button" class="wb-mode" role="tab" aria-selected="false" data-wb-mode="json">CLI --json</button>
             <button type="button" class="wb-mode" role="tab" aria-selected="false" data-wb-mode="doctor">--doctor</button>
           </div>
@@ -274,7 +275,26 @@
           </div>
         </div>
 
-        <!-- Chế độ 2: CLI JSON -->
+        <!-- Chế độ 2: Docker Container (F5) -->
+        <pre class="wb-code-panel" data-wb-panel="docker" hidden><span class="tok-c"># Kiểm tra digest trên OCI Registry &amp; cập nhật an toàn container Compose / độc lập</span>
+<span class="tok-k">&gt;</span> deguenv --docker
+Docker Engine 29.1.3
+
+  erp-api-1        ghcr.io/konexforge/erp-api:main   running   <span class="tok-warn">↑ CÓ BẢN MỚI sha256:999999999999</span>
+  erp-db-1         postgres:16.4-alpine              running   <span class="tok-ok">✓ MỚI NHẤT</span>  · tag mới <span class="tok-k">17.2-alpine</span>
+  nginx-proxy      nginx:1.27                        running   <span class="tok-warn">↑ CÓ BẢN MỚI sha256:777777777777</span>
+  portainer        portainer/portainer-ce:latest     running   <span class="tok-warn">↑ ĐÃ TẢI (chờ tạo lại)</span>
+  mailpit          axllent/mailpit@sha256:4a3ef1...  running   <span class="tok-c">= GHIM DIGEST</span>
+
+<span class="tok-c"># Service Compose chạy `docker compose pull` &amp; `up -d --no-deps`; container độc lập</span>
+<span class="tok-c"># đổi tên dự phòng, tạo lại từ inspect, kiểm tra healthcheck hoặc tự rollback nếu lỗi.</span>
+<span class="tok-k">&gt;</span> deguenv --docker-update nginx-proxy --plan
+  $ docker pull nginx:1.27
+  $ docker stop -t 10 nginx-proxy &amp;&amp; docker rename nginx-proxy nginx-proxy-deguenv-backup
+  $ docker create --name nginx-proxy --publish 443:443/tcp --restart unless-stopped nginx:1.27
+  $ docker start nginx-proxy  <span class="tok-ok">✓ healthy</span>  → docker rm nginx-proxy-deguenv-backup</pre>
+
+        <!-- Chế độ 3: CLI JSON -->
         <pre class="wb-code-panel" data-wb-panel="json" hidden><span class="tok-c"># Xuất JSON đã che bí mật cho CI, script và hệ thống giám sát</span>
 <span class="tok-k">&gt;</span> deguenv --check --group "AI CLI" --json
 {
@@ -448,16 +468,22 @@ Kết quả Doctor: 3 đạt, 1 lệch phiên bản (mã thoát 1)</pre>
           </div>
         </article>
 
-        <article class="bento-card span-3">
+        <article class="bento-card span-2">
           <span class="bento-kicker">KHỞI ĐỘNG TỨC THÌ</span>
           <h3>Hiển thị snapshot ngay khung hình đầu tiên</h3>
           <p>Nạp ngay <code>last-scan.json</code> khi mở TUI trong khi các luồng nền quét mới song song, kết hợp tra cứu <code>PATH</code> O(1) và đọc trực tiếp thư mục cài đặt <code>npm</code>, Cargo.</p>
         </article>
 
-        <article class="bento-card span-3">
+        <article class="bento-card span-2">
+          <span class="bento-kicker">CẬP NHẬT DOCKER CONTAINER (F5)</span>
+          <h3>Cập nhật Compose &amp; container độc lập kèm rollback tự động</h3>
+          <p>Kiểm tra digest trên OCI Registry v2 không tốn hạn mức pull Docker Hub (tự chuyển qua <code>docker buildx</code> cho registry riêng). Cập nhật service Compose bằng tệp dự án hoặc tạo lại container độc lập từ <code>docker inspect</code> với bản dự phòng khôi phục ngay khi lỗi.</p>
+        </article>
+
+        <article class="bento-card span-2">
           <span class="bento-kicker">KHÔI PHỤC &amp; CHE BÍ MẬT</span>
           <h3>Khóa tài nguyên, nhật ký giao dịch &amp; rollback</h3>
-          <p>Khóa liên tiến trình chống xung đột, khôi phục phiên gián đoạn từ nhật ký (<code>R</code>), xác nhận trước khi nâng cấp <code>MAJOR</code> (<code>A</code>) và tự che token/mật khẩu trong mọi log và báo cáo JSON.</p>
+          <p>Khóa liên tiến trình chống xung đột cho cả runtime và Docker container, khôi phục phiên gián đoạn từ nhật ký (<code>R</code>), xác nhận trước khi nâng cấp <code>MAJOR</code> (<code>A</code>) và tự che token/mật khẩu trong mọi log và báo cáo JSON.</p>
         </article>
       </div>
     </div>

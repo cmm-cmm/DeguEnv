@@ -396,3 +396,82 @@ pub(super) fn parse_crates2(path: &Path) -> Option<Vec<Package>> {
     }
     Some(packages)
 }
+
+pub(super) fn fast_dotnet_inventory() -> Option<Inventory> {
+    let home = env::var_os("DOTNET_CLI_HOME")
+        .or_else(|| env::var_os("USERPROFILE"))
+        .or_else(|| env::var_os("HOME"))
+        .map(PathBuf::from)?;
+    let store = home.join(".dotnet").join("tools").join(".store");
+    if !store.is_dir() {
+        return None;
+    }
+    let packages = read_dotnet_store(&store)?;
+    Some(Inventory {
+        manager: "dotnet".into(),
+        packages,
+        ..Inventory::default()
+    })
+}
+
+pub(super) fn read_dotnet_store(store: &Path) -> Option<Vec<Package>> {
+    let mut packages = Vec::new();
+    for pkg_entry in fs::read_dir(store).ok()?.flatten() {
+        let name = pkg_entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') || !pkg_entry.path().is_dir() {
+            continue;
+        }
+        let mut versions: Vec<String> = fs::read_dir(pkg_entry.path())
+            .ok()?
+            .flatten()
+            .filter_map(|ver_entry| {
+                let path = ver_entry.path();
+                if !path.is_dir() || !path.join("project.assets.json").is_file() {
+                    return None;
+                }
+                let ver = ver_entry.file_name().to_string_lossy().into_owned();
+                crate::model::version(&ver).map(|_| ver)
+            })
+            .collect();
+        versions.sort_by(|a, b| crate::model::compare(b, a).unwrap_or(std::cmp::Ordering::Equal));
+        let Some(version) = versions.into_iter().next() else {
+            continue;
+        };
+        let executable = find_dotnet_tool_command(&pkg_entry.path().join(&version), &name);
+        packages.push(Package {
+            name,
+            version,
+            executable,
+            local: false,
+            private: false,
+            formula: false,
+            managed: false,
+            latest: None,
+        });
+    }
+    Some(packages)
+}
+
+fn find_dotnet_tool_command(version_dir: &Path, pkg_name: &str) -> Option<String> {
+    let tools_dir = version_dir.join(pkg_name);
+    for inner in fs::read_dir(&tools_dir).ok()?.flatten() {
+        let tools_root = inner.path().join("tools");
+        let Ok(tfms) = fs::read_dir(&tools_root) else {
+            continue;
+        };
+        for tfm in tfms.flatten() {
+            let settings = tfm.path().join("any").join("DotnetToolSettings.xml");
+            if let Ok(xml) = fs::read_to_string(settings)
+                && let Some(pos) = xml.find("<Command Name=\"")
+            {
+                let rest = &xml[pos + "<Command Name=\"".len()..];
+                if let Some(end) = rest.find('"')
+                    && end > 0
+                {
+                    return Some(rest[..end].to_owned());
+                }
+            }
+        }
+    }
+    None
+}

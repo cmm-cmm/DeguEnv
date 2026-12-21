@@ -729,6 +729,9 @@ impl Engine<'_> {
             let _ = crate::discovery::cleanup_npm_staging_dirs(pkg);
         }
         run_res?;
+        if item.tool.manager == "winget" {
+            self.store.remove_cache("inventory:winget");
+        }
         entry.step = "verify".into();
         self.store.transaction(entry)?;
         self.event(id, "verify", "Xác minh phiên bản sau tác vụ");
