@@ -226,7 +226,6 @@ impl Dashboard {
         match message {
             DockerMessage::Listed(generation, result) if generation == tab.generation => {
                 tab.listing = false;
-                tab.checking = true;
                 match *result {
                     Ok(listing) => {
                         let focus = tab.focused().map(|c| c.name.clone());
@@ -234,6 +233,7 @@ impl Dashboard {
                         tab.containers = listing.inventory.containers;
                         tab.raw = listing.raw;
                         tab.previews = listing.previews;
+                        tab.checking = !tab.containers.is_empty() && !self.app.args.demo;
                         let ids: BTreeSet<&String> = tab.containers.iter().map(|c| &c.id).collect();
                         tab.selected.retain(|id| ids.contains(id));
                         tab.cursor = focus

@@ -27,7 +27,7 @@ use std::{
     collections::{BTreeSet, HashMap},
     path::Path,
     sync::{
-        LazyLock, Mutex,
+        Arc, LazyLock, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     thread,
@@ -331,8 +331,12 @@ pub fn daemon(cancel: &AtomicBool) -> Result<String> {
     Err(daemon_error(detail))
 }
 
-/// Lists every container with its image metadata. Uses three Docker calls
-/// whatever the number of containers.
+/// Maximum object IDs passed to a single `docker ... inspect` call so Windows
+/// never hits the 32 KiB `CreateProcess` command-line limit.
+const INSPECT_BATCH: usize = 64;
+
+/// Lists every container with its image metadata. Uses batched Docker inspect
+/// calls so even hundreds of containers stay fast and under command-line limits.
 pub fn list(cancel: &AtomicBool) -> Result<(Inventory, Raw)> {
     let server_version = daemon(cancel)?;
     let output = run(
@@ -359,9 +363,12 @@ pub fn list(cancel: &AtomicBool) -> Result<(Inventory, Raw)> {
             raw,
         ));
     }
-    let mut command = docker(&["container", "inspect"]);
-    command.extend(ids.iter().map(|id| (*id).to_owned()));
-    let containers = inspect_array(&run(&command, INSPECT_TIMEOUT, cancel)?)?;
+    let mut containers = Vec::with_capacity(ids.len());
+    for chunk in ids.chunks(INSPECT_BATCH) {
+        let mut command = docker(&["container", "inspect"]);
+        command.extend(chunk.iter().map(|id| (*id).to_owned()));
+        containers.extend(inspect_array(&run(&command, INSPECT_TIMEOUT, cancel)?)?);
+    }
     // A container can disappear between `ps` and `inspect`; keep the rest.
     let mut images: BTreeSet<String> = BTreeSet::new();
     for value in &containers {
@@ -374,10 +381,16 @@ pub fn list(cancel: &AtomicBool) -> Result<(Inventory, Raw)> {
             images.insert(reference.to_owned());
         }
     }
-    let mut command = docker(&["image", "inspect"]);
-    command.extend(images);
-    // Missing references make the call exit non-zero but still print the rest.
-    let image_values = inspect_array(&run(&command, INSPECT_TIMEOUT, cancel)?).unwrap_or_default();
+    let image_refs: Vec<String> = images.into_iter().collect();
+    let mut image_values = Vec::with_capacity(image_refs.len());
+    for chunk in image_refs.chunks(INSPECT_BATCH) {
+        let mut command = docker(&["image", "inspect"]);
+        command.extend(chunk.iter().cloned());
+        // Missing references make the call exit non-zero but still print the rest.
+        if let Ok(items) = inspect_array(&run(&command, INSPECT_TIMEOUT, cancel)?) {
+            image_values.extend(items);
+        }
+    }
     let mut by_tag: HashMap<String, String> = HashMap::new();
     for image in image_values {
         let Some(id) = image.get("Id").and_then(Value::as_str).map(str::to_owned) else {
@@ -577,7 +590,7 @@ fn compose_blocker(compose: &Compose) -> Option<String> {
 // Registry checks
 // ---------------------------------------------------------------------------
 
-/// Newest registry state of one image reference.
+type RepoTagsCache = Mutex<HashMap<String, Arc<Mutex<Option<Option<Vec<String>>>>>>>;
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Remote {
     pub digest: Option<String>,
@@ -609,12 +622,17 @@ impl Checker<'_> {
             .collect();
         refs.sort_by_key(ImageRef::key);
         refs.dedup_by_key(|image| image.key());
+        if refs.is_empty() {
+            return HashMap::new();
+        }
+        let thread_count = refs.len().min(workers.clamp(1, 8));
         let queue = Mutex::new(refs);
         let results = Mutex::new(HashMap::new());
+        let repo_tags: RepoTagsCache = Mutex::new(HashMap::new());
         let registry = registry::Registry::new(self.timeout);
         let buildx = OnceFlag::default();
         thread::scope(|scope| {
-            for _ in 0..workers.clamp(1, 8) {
+            for _ in 0..thread_count {
                 scope.spawn(|| {
                     loop {
                         if self.cancel.load(Ordering::Relaxed) {
@@ -623,7 +641,7 @@ impl Checker<'_> {
                         let Some(image) = queue.lock().ok().and_then(|mut q| q.pop()) else {
                             break;
                         };
-                        let remote = self.remote(&registry, &image, &buildx);
+                        let remote = self.remote(&registry, &image, &buildx, &repo_tags);
                         on_result(&image.key(), &remote);
                         if let Ok(mut results) = results.lock() {
                             results.insert(image.key(), remote);
@@ -635,7 +653,13 @@ impl Checker<'_> {
         results.into_inner().unwrap_or_default()
     }
 
-    fn remote(&self, registry: &registry::Registry, image: &ImageRef, buildx: &OnceFlag) -> Remote {
+    fn remote(
+        &self,
+        registry: &registry::Registry,
+        image: &ImageRef,
+        buildx: &OnceFlag,
+        repo_tags: &RepoTagsCache,
+    ) -> Remote {
         let fresh = |key: &str, ttl: i64| {
             self.store
                 .filter(|_| !self.refresh)
@@ -647,6 +671,9 @@ impl Checker<'_> {
         // against Docker Hub's pull limit, and a stale answer would hide an
         // image pushed a minute ago.
         let digest = registry.digest(image).or_else(|error| {
+            if self.cancel.load(Ordering::Relaxed) {
+                return Err(anyhow!("Đã hủy"));
+            }
             // The CLI knows `docker login` credentials and the system's
             // certificate store, so it can reach what we could not.
             if buildx.available(self.cancel) {
@@ -656,19 +683,39 @@ impl Checker<'_> {
                 Err(error)
             }
         });
-        let newer_tag = tag_shape(image.tag()).and_then(|_| {
-            let tags_key = format!("docker-tags:{}/{}", image.registry, image.repository);
-            let tags: Option<Vec<String>> = fresh(&tags_key, TAGS_TTL_SECONDS)
-                .and_then(|value| serde_json::from_value(value).ok())
-                .or_else(|| {
-                    let tags = registry.tags(image).ok()?;
-                    if let Some(store) = self.store {
-                        store.save_cache_json(&tags_key, unix_now(), &Value::from(tags.clone()));
-                    }
-                    Some(tags)
+        // Skip advisory tag listing when cancelled or when the registry digest
+        // lookup already failed (offline, rate-limited, or auth-required).
+        let newer_tag = if digest.is_ok() && !self.cancel.load(Ordering::Relaxed) {
+            tag_shape(image.tag()).and_then(|_| {
+                let repo_key = format!("{}/{}", image.registry, image.repository);
+                let repo_slot = repo_tags
+                    .lock()
+                    .ok()?
+                    .entry(repo_key.clone())
+                    .or_insert_with(|| Arc::new(Mutex::new(None)))
+                    .clone();
+                let mut slot = repo_slot.lock().ok()?;
+                let tags = slot.get_or_insert_with(|| {
+                    let tags_key = format!("docker-tags:{repo_key}");
+                    fresh(&tags_key, TAGS_TTL_SECONDS)
+                        .and_then(|value| serde_json::from_value(value).ok())
+                        .or_else(|| {
+                            let tags = registry.tags(image, self.cancel).ok()?;
+                            if let Some(store) = self.store {
+                                store.save_cache_json(
+                                    &tags_key,
+                                    unix_now(),
+                                    &Value::from(tags.clone()),
+                                );
+                            }
+                            Some(tags)
+                        })
                 });
-            newer_tag(image.tag(), &tags?)
-        });
+                newer_tag(image.tag(), tags.as_deref()?)
+            })
+        } else {
+            None
+        };
         match digest {
             Ok(digest) => Remote {
                 digest: Some(digest),
@@ -1132,6 +1179,22 @@ impl Updater<'_> {
         )?;
         let after = self
             .inspect(&container.name)
+            .or_else(|_| {
+                let ps_cmd = [
+                    prefix.as_slice(),
+                    &["ps".into(), "-q".into(), compose.service.clone()],
+                ]
+                .concat();
+                let out = run(&ps_cmd, INSPECT_TIMEOUT, self.cancel)?;
+                let id = out
+                    .checked()?
+                    .lines()
+                    .map(str::trim)
+                    .find(|line| !line.is_empty())
+                    .context("Không tìm thấy container service sau compose up")?
+                    .to_owned();
+                self.inspect(&id)
+            })
             .ok()
             .and_then(|value| {
                 value
@@ -1182,9 +1245,10 @@ impl Updater<'_> {
             .and_then(Value::as_bool)
             .unwrap_or(false);
 
-        self.exec("pull", &docker(&["pull", &reference.display()]), report)?;
+        let pulled_ref = reference.display();
+        self.exec("pull", &docker(&["pull", &pulled_ref]), report)?;
         let new_image = run(
-            &docker(&["image", "inspect", "--format", "{{.Id}}", &container.image]),
+            &docker(&["image", "inspect", "--format", "{{.Id}}", &pulled_ref]),
             INSPECT_TIMEOUT,
             self.cancel,
         )?
@@ -1204,6 +1268,17 @@ impl Updater<'_> {
         }
 
         let backup = backup_name(&name);
+        if run(
+            &docker(&["container", "inspect", "--format", "{{.Id}}", &backup]),
+            INSPECT_TIMEOUT,
+            self.cancel,
+        )
+        .is_ok_and(|output| output.code == Some(0))
+        {
+            bail!(
+                "Container dự phòng {backup} đã tồn tại từ lần chạy trước; hãy kiểm tra hoặc xóa nó trước khi cập nhật."
+            );
+        }
         if running {
             self.exec(
                 "stop",
@@ -1370,15 +1445,16 @@ impl Updater<'_> {
 
 pub fn short_image(id: &str) -> String {
     let id = id.strip_prefix("sha256:").unwrap_or(id);
-    id[..id.len().min(12)].to_owned()
+    id.chars().take(12).collect()
 }
 
 pub fn short_digest(digest: &str) -> String {
     let (algorithm, hex) = digest.split_once(':').unwrap_or(("", digest));
+    let short: String = hex.chars().take(12).collect();
     if algorithm.is_empty() {
-        hex[..hex.len().min(12)].to_owned()
+        short
     } else {
-        format!("{algorithm}:{}", &hex[..hex.len().min(12)])
+        format!("{algorithm}:{short}")
     }
 }
 

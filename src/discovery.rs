@@ -299,7 +299,12 @@ impl Scanner<'_> {
                         || norm.contains("\\windowsapps\\openai.codex")))
                 || (builtin.id == "copilot" && norm.contains("\\copilot-shim\\"));
             !obviously_non_winget
-        });
+        }) || [
+            "node", "python", "go", "java", "dotnet", "pwsh", "docker", "gcc", "clang", "cmake",
+            "ruby", "zig",
+        ]
+        .iter()
+        .any(|bin| find(bin).is_some());
         let provider_names: Vec<_> = self
             .config
             .providers

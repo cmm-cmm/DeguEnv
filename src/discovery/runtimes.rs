@@ -1084,14 +1084,8 @@ impl Scanner<'_> {
             );
             tool.resource = "msys2".into();
             tool.detail = format!("GCC (C/C++) · MSYS2 pacman ({pkg}).");
-            if let Ok(out) = self.run(&cmd(&[&pacman_str, "-Si", &pkg]))
-                && let Ok(text) = out.checked()
-                && let Some(repo_ver) = parse_pacman_version(text)
-            {
-                tool.latest = repo_ver;
-                if compare(&tool.current, &tool.latest) == Some(Ordering::Less) {
-                    tool.status = Status::Outdated;
-                }
+            if let Some(repo_ver) = self.msys2_pacman_latest(&pacman_str, &pkg) {
+                super::apply_upstream_latest(&mut tool, repo_ver);
             }
         } else if norm.contains("\\scoop\\") && find("scoop").is_some() {
             ready(&mut tool, "scoop", cmd(&["scoop", "update", "gcc"]));
@@ -1148,6 +1142,12 @@ impl Scanner<'_> {
             );
             tool.resource = "msys2".into();
             tool.detail = format!("Clang / LLVM · MSYS2 pacman ({pkg}).");
+            if let Some(repo_ver) = self.msys2_pacman_latest(&pacman_str, &pkg) {
+                super::apply_upstream_latest(&mut tool, repo_ver);
+                let versions = vec![tool.latest.clone()];
+                tool.apply_policy(&self.config.policy(&tool.id), versions);
+                return tool;
+            }
         } else if norm.contains("\\scoop\\") && find("scoop").is_some() {
             ready(&mut tool, "scoop", cmd(&["scoop", "update", "llvm"]));
             tool.detail = "LLVM / Clang cài qua Scoop.".into();
@@ -1223,6 +1223,12 @@ impl Scanner<'_> {
             );
             tool.resource = "msys2".into();
             tool.detail = format!("CMake · MSYS2 pacman ({pkg}).");
+            if let Some(repo_ver) = self.msys2_pacman_latest(&pacman_str, &pkg) {
+                super::apply_upstream_latest(&mut tool, repo_ver);
+                let versions = vec![tool.latest.clone()];
+                tool.apply_policy(&self.config.policy(&tool.id), versions);
+                return tool;
+            }
         } else if norm.contains("\\scoop\\") && find("scoop").is_some() {
             ready(&mut tool, "scoop", cmd(&["scoop", "update", "cmake"]));
             tool.detail = "CMake cài qua Scoop.".into();
@@ -1275,6 +1281,24 @@ impl Scanner<'_> {
             tool.apply_policy(&self.config.policy(&tool.id), versions);
         }
         tool
+    }
+
+    fn msys2_pacman_latest(&self, pacman_str: &str, pkg: &str) -> Option<String> {
+        let cache_key = format!("msys2:pacman:{pkg}");
+        self.cached_json(&cache_key, || {
+            let out = self.run(&cmd(&[pacman_str, "-Si", pkg]))?;
+            let text = out.checked()?;
+            let repo_ver =
+                parse_pacman_version(text).context("Không đọc được phiên bản từ pacman -Si")?;
+            Ok(serde_json::json!({ "latest": repo_ver }))
+        })
+        .ok()
+        .and_then(|value| {
+            value
+                .get("latest")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
     }
 }
 

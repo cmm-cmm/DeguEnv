@@ -14,7 +14,10 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
     io::Read,
-    sync::{LazyLock, Mutex},
+    sync::{
+        LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -36,6 +39,7 @@ impl Registry {
     pub fn new(timeout: Duration) -> Self {
         let agent = ureq::Agent::config_builder()
             .timeout_global(Some(timeout))
+            .timeout_connect(Some(timeout.min(Duration::from_secs(8))))
             .http_status_as_error(false)
             .max_redirects(5)
             .user_agent(concat!("deguenv/", env!("CARGO_PKG_VERSION")))
@@ -80,11 +84,12 @@ impl Registry {
     }
 
     /// Every tag of the repository, following `Link: rel="next"` pagination.
-    pub fn tags(&self, image: &ImageRef) -> Result<Vec<String>> {
+    pub fn tags(&self, image: &ImageRef, cancel: &AtomicBool) -> Result<Vec<String>> {
         let base = image.api_base();
         let mut url = format!("{base}/v2/{}/tags/list?n=1000", image.repository);
         let mut tags = Vec::new();
         for _ in 0..(MAX_TAGS / 1000) {
+            ensure!(!cancel.load(Ordering::Relaxed), "Đã hủy");
             let mut response = self.call(image, "GET", &url, "application/json")?;
             let next = header(&response, "link").and_then(|link| next_link(&link));
             let value: Value = response
@@ -371,8 +376,11 @@ mod tests {
             registry.digest(&image).unwrap(),
             format!("sha256:{}", "b".repeat(64))
         );
-        let tags = registry.tags(&image).unwrap();
+        let cancel = AtomicBool::new(false);
+        let tags = registry.tags(&image, &cancel).unwrap();
         assert_eq!(tags, ["1.1.0", "1.2.0", "1.3.0", "2.0.0"]);
+        cancel.store(true, Ordering::Relaxed);
+        assert!(registry.tags(&image, &cancel).is_err());
         let seen = server.join().unwrap();
         // 401 → token → retried HEAD, then two tag pages reuse the cached token.
         assert!(seen[0].starts_with("HEAD /v2/team/app/manifests/1.1.0"));

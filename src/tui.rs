@@ -1982,6 +1982,22 @@ impl Dashboard {
 
     fn mouse(&mut self, mouse: MouseEvent) -> Result<()> {
         let position = Position::new(mouse.column, mouse.row);
+        if self.docker.confirm.is_some() {
+            if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                && let Some((_, accept)) = self
+                    .hits
+                    .docker_confirm
+                    .iter()
+                    .find(|(rect, _)| rect.contains(position))
+            {
+                self.docker_confirm_key(if *accept {
+                    KeyCode::Enter
+                } else {
+                    KeyCode::Esc
+                });
+            }
+            return Ok(());
+        }
         if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
             if let Some((_, edit)) = self
                 .hits
@@ -2046,22 +2062,6 @@ impl Dashboard {
             }
         }
         if self.settings_exit.is_some() {
-            return Ok(());
-        }
-        if self.docker.confirm.is_some() {
-            if mouse.kind == MouseEventKind::Down(MouseButton::Left)
-                && let Some((_, accept)) = self
-                    .hits
-                    .docker_confirm
-                    .iter()
-                    .find(|(rect, _)| rect.contains(position))
-            {
-                self.docker_confirm_key(if *accept {
-                    KeyCode::Enter
-                } else {
-                    KeyCode::Esc
-                });
-            }
             return Ok(());
         }
         if matches!(self.panel, Some(Panel::Docker)) {
