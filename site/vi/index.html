@@ -106,7 +106,7 @@
         { "@type": "Question", "name": "Tính năng Project Environment Doctor (deguenv --doctor) dùng để làm gì?",
           "acceptedAnswer": { "@type": "Answer", "text": "Đặt tệp .deguenv.json khai báo phiên bản runtime yêu cầu ở gốc dự án và chạy deguenv --doctor (hoặc --doctor --json) để kiểm tra tự động trong nhóm hoặc CI. Trả mã 0 nếu đạt và 1 nếu thiếu/lệch phiên bản." } },
         { "@type": "Question", "name": "DeguEnv cập nhật Docker container an toàn như thế nào?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Mở thẻ Docker bằng phím F5 (hoặc chạy deguenv --docker). DeguEnv kiểm tra digest trên OCI Registry v2 mà không đổi tag và không tốn hạn mức pull Docker Hub. Service Compose chạy docker compose pull và up -d --no-deps bằng tệp dự án; container độc lập được dừng, đổi tên thành bản dự phòng, tạo lại từ docker inspect với đủ cổng/volume/mạng/env, kiểm tra healthcheck và tự động khôi phục nếu có lỗi." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "Mở thẻ Docker trong TUI (hoặc chạy deguenv --docker). DeguEnv kiểm tra digest trên OCI Registry v2 mà không đổi tag và không tốn hạn mức pull Docker Hub. Service Compose chạy docker compose pull và up -d --no-deps bằng tệp dự án; container độc lập được dừng, đổi tên thành bản dự phòng, tạo lại từ docker inspect với đủ cổng/volume/mạng/env, kiểm tra healthcheck và tự động khôi phục nếu có lỗi." } },
         { "@type": "Question", "name": "DeguEnv có hỗ trợ private registry và bỏ qua container chỉ định không?",
           "acceptedAnswer": { "@type": "Answer", "text": "Có. Với registry yêu cầu đăng nhập hoặc chứng chỉ nội bộ, DeguEnv tự chuyển sang docker buildx imagetools dùng phiên docker login và kho chứng chỉ của hệ điều hành. Gắn label deguenv.update=false để bỏ qua container; các container Swarm, Kubernetes và --rm được bảo vệ tự động." } },
         { "@type": "Question", "name": "Giao diện TUI có bao nhiêu theme và ngôn ngữ?",
@@ -129,7 +129,7 @@
     </a>
     <nav class="dock-nav" aria-label="Điều hướng chính">
       <a href="#workbench">Bàn điều khiển</a>
-      <a href="#docker">Docker F5</a>
+      <a href="#docker">Docker</a>
       <a href="#ecosystems">Hệ sinh thái</a>
       <a href="#architecture">Cơ chế lõi</a>
       <a href="#install">Cài đặt</a>
@@ -153,7 +153,7 @@
     <div class="container">
       <div class="hero-beacon">
         <span class="pulse-dot" aria-hidden="true"></span>
-        <span>v0.3.1 PHÁT HÀNH · Mới: Tab Docker (F5) · Windows x64 &amp; Linux x64 / ARM64</span>
+        <span>v0.3.1 PHÁT HÀNH · Quản lý Docker Container · Windows x64 &amp; Linux x64 / ARM64</span>
       </div>
       <h1>Một công cụ. Mọi runtime &amp; container.<br><em>Luôn cập nhật.</em></h1>
       <p class="hero-sub">Trung tâm điều khiển môi trường lập trình bằng Rust không phụ thuộc runtime ngoài — quét, chẩn đoán và cập nhật an toàn mọi ngôn ngữ, <strong>Docker container</strong> (Compose &amp; độc lập có rollback tự động), 14 AI coding CLI, chuỗi công cụ C/C++ và gói toàn cục qua TUI song ngữ hoặc CLI xuất JSON.</p>
@@ -186,7 +186,7 @@
           <span class="wb-ident">&gt;_ deguenv · control-plane</span>
           <div class="wb-modes" role="tablist" aria-label="Chế độ xem">
             <button type="button" class="wb-mode" role="tab" aria-selected="true" data-wb-mode="tui">TUI Tương tác</button>
-            <button type="button" class="wb-mode" role="tab" aria-selected="false" data-wb-mode="docker">Docker (F5)</button>
+            <button type="button" class="wb-mode" role="tab" aria-selected="false" data-wb-mode="docker">Docker</button>
             <button type="button" class="wb-mode" role="tab" aria-selected="false" data-wb-mode="json">CLI --json</button>
             <button type="button" class="wb-mode" role="tab" aria-selected="false" data-wb-mode="doctor">--doctor</button>
           </div>
@@ -418,7 +418,7 @@ Kết quả Doctor: 3 đạt, 1 lệch phiên bản (mã thoát 1)</pre>
 
       <!-- Thanh chỉ số -->
       <div class="telemetry" aria-label="Thông số nổi bật">
-        <div class="tel-cell"><span class="tel-num">F5</span><span class="tel-label">Docker Container · Compose &amp; Rollback</span></div>
+        <div class="tel-cell"><span class="tel-num">OCI v2</span><span class="tel-label">Docker Container · Compose &amp; Rollback</span></div>
         <div class="tel-cell"><span class="tel-num">14</span><span class="tel-label">AI CLI &amp; Local LLM</span></div>
         <div class="tel-cell"><span class="tel-num">13+</span><span class="tel-label">Runtime cốt lõi &amp; C/C++</span></div>
         <div class="tel-cell"><span class="tel-num">5</span><span class="tel-label">Theme TUI (+ Đơn sắc)</span></div>
@@ -431,10 +431,10 @@ Kết quả Doctor: 3 đạt, 1 lệch phiên bản (mã thoát 1)</pre>
     <div class="container">
       <div class="sec-head">
         <div>
-          <span class="sec-tag">01 // MỚI TỪ v0.3 · DOCKER CONTAINER (F5)</span>
+          <span class="sec-tag">01 // DOCKER CONTAINER</span>
           <h2>Kiểm tra registry và cập nhật Docker container an toàn — tự rollback khi lỗi.</h2>
         </div>
-        <p>Nhấn <kbd>F5</kbd> (hoặc <kbd>C</kbd> từ Công cụ) hay chạy <code>deguenv --docker</code>. DeguEnv không tự ý đổi tag của bạn: chỉ kiểm tra xem có digest mới đằng sau đúng tag đang dùng không, hiển thị trước toàn bộ lệnh đã che bí mật và tự khôi phục bản dự phòng nếu xảy ra sự cố.</p>
+        <p>Mở thẻ Docker trong TUI hoặc chạy <code>deguenv --docker</code>. DeguEnv không tự ý đổi tag của bạn: chỉ kiểm tra xem có digest mới đằng sau đúng tag đang dùng không, hiển thị trước toàn bộ lệnh đã che bí mật và tự khôi phục bản dự phòng nếu xảy ra sự cố.</p>
       </div>
 
       <div class="docker-showcase">
@@ -653,7 +653,7 @@ Kết quả Doctor: 3 đạt, 1 lệch phiên bản (mã thoát 1)</pre>
         </article>
 
         <article class="bento-card span-2">
-          <span class="bento-kicker">CẬP NHẬT DOCKER CONTAINER (F5)</span>
+          <span class="bento-kicker">CẬP NHẬT DOCKER CONTAINER</span>
           <h3>Cập nhật Compose &amp; container độc lập kèm rollback tự động</h3>
           <p>Kiểm tra digest trên OCI Registry v2 không tốn hạn mức pull Docker Hub (tự chuyển qua <code>docker buildx</code> cho registry riêng). Cập nhật service Compose bằng tệp dự án hoặc tạo lại container độc lập từ <code>docker inspect</code> với bản dự phòng khôi phục ngay khi lỗi.</p>
         </article>
@@ -783,7 +783,7 @@ $ npx deguenv --demo</pre></div>
         </div>
 
         <div class="key-group">
-          <h3>// Thẻ Docker (F5)</h3>
+          <h3>// Quản lý Docker</h3>
           <ul class="key-list">
             <li><span>Mở màn hình Docker container</span><span><kbd>F5</kbd> / <kbd>C</kbd></span></li>
             <li><span>Cập nhật mục trỏ / đã chọn / tất cả (hỏi xác nhận)</span><span><kbd>U</kbd> <kbd>N</kbd> <kbd>A</kbd></span></li>
@@ -837,7 +837,7 @@ $ npx deguenv --demo</pre></div>
         </details>
         <details class="faq-item">
           <summary>DeguEnv cập nhật Docker container an toàn như thế nào?</summary>
-          <div class="faq-body">Nhấn <kbd>F5</kbd> (hoặc chạy <code>deguenv --docker</code>). DeguEnv kiểm tra digest OCI Registry v2 mà không đổi tag và không tốn hạn mức pull. Service Compose chạy <code>docker compose pull</code> &amp; <code>up -d --no-deps</code>; container độc lập được đổi tên dự phòng, tạo lại từ <code>docker inspect</code>, kiểm tra healthcheck và tự động rollback nếu gặp lỗi.</div>
+          <div class="faq-body">Mở thẻ Docker trong TUI (hoặc chạy <code>deguenv --docker</code>). DeguEnv kiểm tra digest OCI Registry v2 mà không đổi tag và không tốn hạn mức pull. Service Compose chạy <code>docker compose pull</code> &amp; <code>up -d --no-deps</code>; container độc lập được đổi tên dự phòng, tạo lại từ <code>docker inspect</code>, kiểm tra healthcheck và tự động rollback nếu gặp lỗi.</div>
         </details>
         <details class="faq-item">
           <summary>DeguEnv có hỗ trợ private registry và bỏ qua container không?</summary>
