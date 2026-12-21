@@ -302,6 +302,7 @@ struct HitAreas {
     group: Rect,
     catalog: Rect,
     docker_rows: Rect,
+    docker_details: Rect,
     docker_confirm: Vec<(Rect, bool)>,
 }
 
@@ -574,14 +575,29 @@ impl Dashboard {
                         self.dirty = true;
                     }
                     Event::Mouse(mouse) => {
-                        self.mouse(mouse)?;
-                        self.dirty = true;
+                        if matches!(
+                            mouse.kind,
+                            MouseEventKind::Down(_)
+                                | MouseEventKind::ScrollUp
+                                | MouseEventKind::ScrollDown
+                        ) {
+                            self.mouse(mouse)?;
+                            self.dirty = true;
+                        }
                     }
                     Event::Paste(text) => {
                         let text: String = text.chars().filter(|ch| !ch.is_control()).collect();
-                        if self.searching && !text.is_empty() {
-                            self.insert_query(&text);
-                            self.dirty = true;
+                        if !text.is_empty() {
+                            if matches!(self.panel, Some(Panel::Docker)) && self.docker.searching {
+                                self.docker.query.push_str(&text);
+                                self.docker.cursor = 0;
+                                self.docker.offset = 0;
+                                self.docker.detail_scroll = 0;
+                                self.dirty = true;
+                            } else if self.searching {
+                                self.insert_query(&text);
+                                self.dirty = true;
+                            }
                         }
                     }
                     Event::Resize(_, _) => {
@@ -1563,6 +1579,10 @@ impl Dashboard {
             }
             return Ok(());
         }
+        if matches!(self.panel, Some(Panel::Docker)) && self.docker.searching {
+            self.docker_key(code, modifiers);
+            return Ok(());
+        }
         if matches!(code, KeyCode::Char('q' | 'Q')) {
             return self.action(Action::Exit);
         }
@@ -1573,6 +1593,17 @@ impl Dashboard {
             return Ok(());
         }
         if code == KeyCode::Esc {
+            if matches!(self.panel, Some(Panel::Docker))
+                && (!self.docker.query.is_empty()
+                    || self.docker.filter != docker_tab::DockerFilter::All)
+            {
+                self.docker.query.clear();
+                self.docker.filter = docker_tab::DockerFilter::All;
+                self.docker.cursor = 0;
+                self.docker.offset = 0;
+                self.docker.detail_scroll = 0;
+                return Ok(());
+            }
             if let Some(Panel::History {
                 selected_session,
                 cursor,
@@ -1982,6 +2013,22 @@ impl Dashboard {
 
     fn mouse(&mut self, mouse: MouseEvent) -> Result<()> {
         let position = Position::new(mouse.column, mouse.row);
+        if self.docker.confirm.is_some() {
+            if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                && let Some((_, accept)) = self
+                    .hits
+                    .docker_confirm
+                    .iter()
+                    .find(|(rect, _)| rect.contains(position))
+            {
+                self.docker_confirm_key(if *accept {
+                    KeyCode::Enter
+                } else {
+                    KeyCode::Esc
+                });
+            }
+            return Ok(());
+        }
         if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
             if let Some((_, edit)) = self
                 .hits
@@ -2048,31 +2095,25 @@ impl Dashboard {
         if self.settings_exit.is_some() {
             return Ok(());
         }
-        if self.docker.confirm.is_some() {
-            if mouse.kind == MouseEventKind::Down(MouseButton::Left)
-                && let Some((_, accept)) = self
-                    .hits
-                    .docker_confirm
-                    .iter()
-                    .find(|(rect, _)| rect.contains(position))
-            {
-                self.docker_confirm_key(if *accept {
-                    KeyCode::Enter
-                } else {
-                    KeyCode::Esc
-                });
-            }
-            return Ok(());
-        }
         if matches!(self.panel, Some(Panel::Docker)) {
             let rows = self.hits.docker_rows;
+            let details_area = self.hits.docker_details;
             match mouse.kind {
+                MouseEventKind::ScrollUp if details_area.contains(position) => {
+                    self.docker.detail_scroll = self.docker.detail_scroll.saturating_sub(2);
+                }
+                MouseEventKind::ScrollDown if details_area.contains(position) => {
+                    self.docker.detail_scroll =
+                        (self.docker.detail_scroll + 2).min(self.docker.detail_scroll_max);
+                }
                 MouseEventKind::ScrollUp => self.docker_key(KeyCode::Up, KeyModifiers::NONE),
                 MouseEventKind::ScrollDown => self.docker_key(KeyCode::Down, KeyModifiers::NONE),
                 MouseEventKind::Down(MouseButton::Left) if rows.contains(position) => {
+                    let visible = self.docker.visible();
                     let index = self.docker.offset + usize::from(mouse.row - rows.y);
-                    if index < self.docker.containers.len() {
+                    if index < visible.len() {
                         self.docker.cursor = index;
+                        self.docker.detail_scroll = 0;
                         if mouse.column < rows.x + 4 {
                             self.docker_key(KeyCode::Char(' '), KeyModifiers::NONE);
                             self.docker.cursor = index;

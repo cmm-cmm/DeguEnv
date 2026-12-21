@@ -2179,6 +2179,24 @@ mod tests {
         let screen = terminal.backend().to_string();
         assert!(screen.contains("Cập nhật 1 container"), "{screen}");
         assert_eq!(ui.hits.docker_confirm.len(), 2);
+        // Clicking the top navigation bar while the confirm modal is open must
+        // not switch sections or leave the modal stuck behind another tab.
+        let tools_nav = ui
+            .hits
+            .navigation
+            .iter()
+            .find(|(_, section)| *section == Section::Tools)
+            .unwrap()
+            .0;
+        ui.mouse(crossterm::event::MouseEvent {
+            kind: crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
+            column: tools_nav.x,
+            row: tools_nav.y,
+            modifiers: KeyModifiers::NONE,
+        })
+        .unwrap();
+        assert!(ui.section() == Section::Docker);
+        assert!(ui.docker.confirm.is_some());
         ui.key(KeyCode::Esc, KeyModifiers::NONE).unwrap();
         assert!(ui.docker.confirm.is_none() && ui.section() == Section::Docker);
         ui.key(KeyCode::Char('u'), KeyModifiers::NONE).unwrap();
@@ -2197,5 +2215,27 @@ mod tests {
         let queued = ui.docker.confirm.take().unwrap();
         assert!(queued.len() >= 2);
         assert!(!queued.contains(&ui.docker.containers[blocked].id));
+        // Search (/), status filter (V), and Esc clearing work inside Docker tab.
+        ui.key(KeyCode::Char('/'), KeyModifiers::NONE).unwrap();
+        assert!(ui.docker.searching);
+        for ch in "nginx".chars() {
+            ui.key(KeyCode::Char(ch), KeyModifiers::NONE).unwrap();
+        }
+        ui.key(KeyCode::Enter, KeyModifiers::NONE).unwrap();
+        assert!(!ui.docker.searching);
+        assert_eq!(ui.docker.visible().len(), 1);
+        assert_eq!(ui.docker.focused().unwrap().name, "nginx-proxy");
+        ui.key(KeyCode::Esc, KeyModifiers::NONE).unwrap();
+        assert!(ui.docker.query.is_empty());
+        assert_eq!(ui.docker.visible().len(), ui.docker.containers.len());
+        ui.key(KeyCode::Char('v'), KeyModifiers::NONE).unwrap();
+        assert!(
+            ui.docker
+                .visible()
+                .iter()
+                .all(|&i| ui.docker.containers[i].has_update())
+        );
+        ui.key(KeyCode::Esc, KeyModifiers::NONE).unwrap();
+        assert_eq!(ui.docker.visible().len(), ui.docker.containers.len());
     }
 }

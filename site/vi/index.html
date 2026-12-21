@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DeguEnv — Trình quản lý môi trường phát triển đa năng cho Windows &amp; Linux</title>
-<meta name="description" content="Một công cụ. Mọi runtime. Luôn cập nhật. Phần mềm mã nguồn mở bằng Rust giúp quét, chẩn đoán và cập nhật an toàn runtime, 14 AI coding CLI và gói toàn cục qua TUI song ngữ và CLI JSON trên Windows x64 &amp; Linux x64.">
-<meta name="keywords" content="DeguEnv, quản lý môi trường phát triển, cập nhật runtime, Rust TUI, cập nhật AI CLI, Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI, Herdr, Node.js, Python, Go, GCC, Clang, Docker CLI, Project Doctor, Windows, Linux, KonexForge">
+<meta name="description" content="Một công cụ. Mọi runtime &amp; container. Phần mềm mã nguồn mở bằng Rust giúp quét, chẩn đoán và cập nhật an toàn runtime, Docker container (Compose &amp; độc lập có rollback tự động), 14 AI coding CLI và gói toàn cục qua TUI song ngữ và CLI JSON trên Windows x64 &amp; Linux x64 / ARM64.">
+<meta name="keywords" content="DeguEnv, quản lý môi trường phát triển, cập nhật Docker container, Docker Compose updater, kiểm tra digest registry, cập nhật runtime, Rust TUI, cập nhật AI CLI, Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI, Herdr, Node.js, Python, Go, GCC, Clang, Project Doctor, Windows, Linux, KonexForge">
 <meta name="author" content="KonexForge">
 <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
 <meta name="theme-color" content="#060911">
@@ -61,7 +61,7 @@
       "name": "DeguEnv — Trình quản lý môi trường phát triển đa năng",
       "inLanguage": "vi",
       "datePublished": "2026-12-15",
-      "dateModified": "2026-12-19",
+      "dateModified": "2026-12-21",
       "isPartOf": { "@id": "https://deguenv.konexforge.com/#site" },
       "about": { "@id": "https://deguenv.konexforge.com/#app" },
       "primaryImageOfPage": "https://deguenv.konexforge.com/assets/og-image.png"
@@ -71,12 +71,12 @@
       "@id": "https://deguenv.konexforge.com/#app",
       "name": "DeguEnv",
       "alternateName": ["deguenv", "DeguEnv CLI", "DeguEnv TUI"],
-      "description": "DeguEnv là trình quản lý môi trường phát triển mã nguồn mở miễn phí viết bằng Rust. Công cụ giúp quét, chẩn đoán và cập nhật an toàn runtime (Rust, Node.js, Python, Go, C/C++, Java JDK, .NET SDK, PHP portable, Composer, Bun, Deno, Flutter, Ruby, Zig), 14 AI coding CLI và gói toàn cục qua giao diện terminal TUI song ngữ và CLI xuất JSON cho Windows x64 và Linux x64.",
+      "description": "DeguEnv là trình quản lý môi trường phát triển mã nguồn mở miễn phí viết bằng Rust. Công cụ giúp quét, chẩn đoán và cập nhật an toàn runtime (Rust, Node.js, Python, Go, C/C++, Java JDK, .NET SDK, PHP portable, Composer, Bun, Deno, Flutter, Ruby, Zig), Docker container (kiểm tra digest OCI Registry v2, cập nhật Docker Compose và tạo lại container độc lập kèm rollback tự động), 14 AI coding CLI và gói toàn cục qua giao diện terminal TUI song ngữ và CLI xuất JSON cho Windows x64 và Linux x64 / ARM64.",
       "url": "https://deguenv.konexforge.com/vi/",
       "applicationCategory": "DeveloperApplication",
       "applicationSubCategory": "Development Environment Manager",
       "operatingSystem": "Windows x64, Linux x64, Linux ARM64",
-      "softwareVersion": "0.3.0",
+      "softwareVersion": "0.3.1",
       "datePublished": "2026-12-15",
       "installUrl": "https://deguenv.konexforge.com/vi/#install",
       "downloadUrl": "https://github.com/cmm-cmm/DeguEnv/releases/latest",
@@ -105,6 +105,10 @@
           "acceptedAnswer": { "@type": "Answer", "text": "Khi gặp lỗi Permission denied ở thư mục hệ thống như C:\\ProgramData, DeguEnv tự động mở hộp thoại UAC chính thức của Windows để bạn xác nhận nâng quyền Administrator, thu đủ log và xác minh lại phiên bản mới." } },
         { "@type": "Question", "name": "Tính năng Project Environment Doctor (deguenv --doctor) dùng để làm gì?",
           "acceptedAnswer": { "@type": "Answer", "text": "Đặt tệp .deguenv.json khai báo phiên bản runtime yêu cầu ở gốc dự án và chạy deguenv --doctor (hoặc --doctor --json) để kiểm tra tự động trong nhóm hoặc CI. Trả mã 0 nếu đạt và 1 nếu thiếu/lệch phiên bản." } },
+        { "@type": "Question", "name": "DeguEnv cập nhật Docker container an toàn như thế nào?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Mở thẻ Docker bằng phím F5 (hoặc chạy deguenv --docker). DeguEnv kiểm tra digest trên OCI Registry v2 mà không đổi tag và không tốn hạn mức pull Docker Hub. Service Compose chạy docker compose pull và up -d --no-deps bằng tệp dự án; container độc lập được dừng, đổi tên thành bản dự phòng, tạo lại từ docker inspect với đủ cổng/volume/mạng/env, kiểm tra healthcheck và tự động khôi phục nếu có lỗi." } },
+        { "@type": "Question", "name": "DeguEnv có hỗ trợ private registry và bỏ qua container chỉ định không?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Có. Với registry yêu cầu đăng nhập hoặc chứng chỉ nội bộ, DeguEnv tự chuyển sang docker buildx imagetools dùng phiên docker login và kho chứng chỉ của hệ điều hành. Gắn label deguenv.update=false để bỏ qua container; các container Swarm, Kubernetes và --rm được bảo vệ tự động." } },
         { "@type": "Question", "name": "Giao diện TUI có bao nhiêu theme và ngôn ngữ?",
           "acceptedAnswer": { "@type": "Answer", "text": "Có 5 bộ giao diện màu (Obsidian, Sáng, Midnight, Forest, Warm Dark) cùng chế độ đơn sắc (--color never), đổi nhanh bằng Ctrl+T hoặc trong Cài đặt (S). Hỗ trợ đầy đủ Tiếng Việt và Tiếng Anh." } }
       ]
@@ -121,10 +125,11 @@
     <a class="brand-link" href="/vi/" aria-label="Trang chủ DeguEnv">
       <img src="/assets/mascot-128.png" width="30" height="30" alt="">
       <span class="brand-mark">Degu<b>Env</b></span>
-      <span class="ver-chip">v0.3.0</span>
+      <span class="ver-chip">v0.3.1</span>
     </a>
     <nav class="dock-nav" aria-label="Điều hướng chính">
       <a href="#workbench">Bàn điều khiển</a>
+      <a href="#docker">Docker F5</a>
       <a href="#ecosystems">Hệ sinh thái</a>
       <a href="#architecture">Cơ chế lõi</a>
       <a href="#install">Cài đặt</a>
@@ -148,15 +153,16 @@
     <div class="container">
       <div class="hero-beacon">
         <span class="pulse-dot" aria-hidden="true"></span>
-        <span>v0.3.0 PHÁT HÀNH · Windows x64 &amp; Linux x64 / ARM64 · Rust MIT</span>
+        <span>v0.3.1 PHÁT HÀNH · Mới: Tab Docker (F5) · Windows x64 &amp; Linux x64 / ARM64</span>
       </div>
-      <h1>Một công cụ. Mọi runtime.<br><em>Luôn cập nhật.</em></h1>
-      <p class="hero-sub">Trung tâm điều khiển môi trường lập trình bằng Rust không phụ thuộc runtime ngoài — quét, chẩn đoán và cập nhật an toàn mọi ngôn ngữ, 14 AI coding CLI, chuỗi công cụ C/C++ và gói toàn cục qua TUI song ngữ hoặc CLI xuất JSON.</p>
+      <h1>Một công cụ. Mọi runtime &amp; container.<br><em>Luôn cập nhật.</em></h1>
+      <p class="hero-sub">Trung tâm điều khiển môi trường lập trình bằng Rust không phụ thuộc runtime ngoài — quét, chẩn đoán và cập nhật an toàn mọi ngôn ngữ, <strong>Docker container</strong> (Compose &amp; độc lập có rollback tự động), 14 AI coding CLI, chuỗi công cụ C/C++ và gói toàn cục qua TUI song ngữ hoặc CLI xuất JSON.</p>
 
       <div class="cmd-bar" aria-label="Thanh lệnh nhanh">
         <div class="cmd-modes" role="tablist">
           <button type="button" class="cmd-mode" role="tab" aria-selected="true" data-cmd-key="npm">npm</button>
           <button type="button" class="cmd-mode" role="tab" aria-selected="false" data-cmd-key="npx">npx Demo</button>
+          <button type="button" class="cmd-mode" role="tab" aria-selected="false" data-cmd-key="docker">Docker CLI</button>
           <button type="button" class="cmd-mode" role="tab" aria-selected="false" data-cmd-key="cargo">Cargo</button>
           <button type="button" class="cmd-mode" role="tab" aria-selected="false" data-cmd-key="doctor">Project Doctor</button>
         </div>
@@ -169,7 +175,7 @@
       </div>
 
       <div class="hero-actions">
-        <a class="btn btn-primary" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Tải bản v0.3.0</a>
+        <a class="btn btn-primary" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Tải bản v0.3.1</a>
         <a class="btn btn-outline" href="#install">Cách cài đặt</a>
         <a class="btn btn-outline" href="https://github.com/cmm-cmm/DeguEnv">Mã nguồn GitHub</a>
       </div>
@@ -180,6 +186,7 @@
           <span class="wb-ident">&gt;_ deguenv · control-plane</span>
           <div class="wb-modes" role="tablist" aria-label="Chế độ xem">
             <button type="button" class="wb-mode" role="tab" aria-selected="true" data-wb-mode="tui">TUI Tương tác</button>
+            <button type="button" class="wb-mode" role="tab" aria-selected="false" data-wb-mode="docker">Docker (F5)</button>
             <button type="button" class="wb-mode" role="tab" aria-selected="false" data-wb-mode="json">CLI --json</button>
             <button type="button" class="wb-mode" role="tab" aria-selected="false" data-wb-mode="doctor">--doctor</button>
           </div>
@@ -195,11 +202,11 @@
         <!-- Chế độ 1: TUI Tương tác -->
         <div class="wb-tui" id="wb-tui-frame" data-wb-panel="tui" data-tui-theme="obsidian">
           <div class="tui-header">
-            <span class="tui-nav-item active">F1 Công cụ</span>
+            <button type="button" class="tui-nav-item tui-nav-btn active" data-jump-wb="tui">F1 Công cụ</button>
             <span class="tui-nav-item">F2 Tác vụ</span>
             <span class="tui-nav-item">F3 Lịch sử</span>
             <span class="tui-nav-item">F4 Cài đặt</span>
-            <span class="tui-nav-item">F5 Docker</span>
+            <button type="button" class="tui-nav-item tui-nav-btn" data-jump-wb="docker">F5 Docker</button>
             <span class="tui-nav-item">F6 Giới thiệu</span>
             <div class="tui-groups" aria-label="Lọc nhóm TUI">
               <button type="button" class="tui-grp" data-tui-group="all" aria-pressed="true">Tất cả</button>
@@ -274,12 +281,119 @@
           </div>
         </div>
 
-        <!-- Chế độ 2: CLI JSON -->
+        <!-- Chế độ 2: Mô phỏng Tab Docker tương tác (F5) -->
+        <div class="wb-tui" id="wb-docker-frame" data-wb-panel="docker" data-tui-theme="obsidian" hidden>
+          <div class="tui-header">
+            <button type="button" class="tui-nav-item tui-nav-btn" data-jump-wb="tui">F1 Công cụ</button>
+            <span class="tui-nav-item">F2 Tác vụ</span>
+            <span class="tui-nav-item">F3 Lịch sử</span>
+            <span class="tui-nav-item">F4 Cài đặt</span>
+            <button type="button" class="tui-nav-item tui-nav-btn active" data-jump-wb="docker">F5 Docker</button>
+            <span class="tui-nav-item">F6 Giới thiệu</span>
+            <div class="tui-groups" aria-label="Lọc container Docker">
+              <button type="button" class="tui-grp" data-dk-filter="all" aria-pressed="true">Tất cả</button>
+              <button type="button" class="tui-grp" data-dk-filter="updates" aria-pressed="false">Có bản mới</button>
+              <button type="button" class="tui-grp" data-dk-filter="compose" aria-pressed="false">Compose</button>
+              <button type="button" class="tui-grp" data-dk-filter="standalone" aria-pressed="false">Độc lập</button>
+            </div>
+          </div>
+
+          <div class="tui-grid">
+            <div class="tui-box">
+              <div class="tui-box-head">
+                <span>▪ Docker Engine 29.1.3 · bấm từng container để xem kế hoạch</span>
+                <span>OCI v2 HEAD · không tốn hạn mức pull</span>
+              </div>
+              <ul class="tui-list">
+                <li class="tui-item selected" data-dk-kind="compose" data-dk-upd="true" data-dk-mode="compose"
+                    data-title="erp-api-1 · ghcr.io/konexforge/erp-api:main"
+                    data-source="Compose · konexforge-erp / api"
+                    data-state="đang chạy · ↑ digest mới sha256:999999999999"
+                    data-plan="docker compose -p konexforge-erp -f compose.yaml pull api||docker compose -p konexforge-erp -f compose.yaml up -d --no-deps api">
+                  <span>▸</span><span class="tui-name">erp-api-1</span><span class="tui-ver">ghcr.io/.../erp-api:main</span><span class="tui-tag upd">↑ Cập nhật</span>
+                </li>
+                <li class="tui-item" data-dk-kind="standalone" data-dk-upd="true" data-dk-mode="recreate"
+                    data-title="nginx-proxy · nginx:1.27"
+                    data-source="Độc lập · dựng lại từ docker inspect"
+                    data-state="đang chạy · ↑ digest mới sha256:777777777777"
+                    data-plan="docker pull nginx:1.27||docker stop -t 10 nginx-proxy &amp;&amp; docker rename nginx-proxy nginx-proxy-deguenv-backup||docker create --name nginx-proxy --env API_KEY=••• --publish 443:443/tcp nginx:1.27||docker start nginx-proxy → kiểm tra khỏe → docker rm nginx-proxy-deguenv-backup">
+                  <span>•</span><span class="tui-name">nginx-proxy</span><span class="tui-ver">nginx:1.27</span><span class="tui-tag upd">↑ Cập nhật</span>
+                </li>
+                <li class="tui-item" data-dk-kind="standalone" data-dk-upd="true" data-dk-mode="recreate"
+                    data-title="portainer · portainer/portainer-ce:latest"
+                    data-source="Độc lập · image mới đã tải sẵn"
+                    data-state="đang chạy · ↑ chờ tạo lại container"
+                    data-plan="docker stop -t 10 portainer &amp;&amp; docker rename portainer portainer-deguenv-backup||docker create --name portainer --volume portainer_data:/data portainer/portainer-ce:latest||docker start portainer → kiểm tra ổn định → docker rm portainer-deguenv-backup">
+                  <span>•</span><span class="tui-name">portainer</span><span class="tui-ver">portainer-ce:latest</span><span class="tui-tag upd">↑ Tạo lại</span>
+                </li>
+                <li class="tui-item" data-dk-kind="compose" data-dk-upd="false" data-dk-mode="current"
+                    data-title="erp-db-1 · postgres:16.4-alpine"
+                    data-source="Compose · konexforge-erp / db"
+                    data-state="đang chạy ♥ healthy · gợi ý tag mới: 17.2-alpine"
+                    data-plan="Giữ nguyên tag 16.4-alpine (digest trùng khớp registry).||Có tag mới cùng dạng: 17.2-alpine (đổi thủ công trong compose.yaml nếu cần).">
+                  <span>•</span><span class="tui-name">erp-db-1</span><span class="tui-ver">postgres:16.4-alpine</span><span class="tui-tag ok">✓ Mới nhất</span>
+                </li>
+                <li class="tui-item" data-dk-kind="standalone" data-dk-upd="false" data-dk-mode="current"
+                    data-title="mailpit · axllent/mailpit@sha256:4a3ef1..."
+                    data-source="Độc lập · ghim digest cố định"
+                    data-state="đang chạy · không thay đổi theo tag"
+                    data-plan="Ghim bằng sha256 digest cố định — không tự động cập nhật.">
+                  <span>•</span><span class="tui-name">mailpit</span><span class="tui-ver">mailpit@sha256:4a3ef1…</span><span class="tui-tag pin">= Ghim</span>
+                </li>
+                <li class="tui-item" data-dk-kind="standalone" data-dk-upd="false" data-dk-mode="blocked"
+                    data-title="scratch-runner · alpine:3.21"
+                    data-source="Độc lập · lớp bảo vệ an toàn"
+                    data-state="chặn an toàn · container dùng --rm (tự xóa khi dừng)"
+                    data-plan="Tự động chặn: container dùng --rm (tự xóa khi dừng).||DeguEnv không đoán thiết lập thiếu an toàn — hãy tạo lại thủ công.">
+                  <span>•</span><span class="tui-name">scratch-runner</span><span class="tui-ver">alpine:3.21</span><span class="tui-tag blk">! Chặn</span>
+                </li>
+              </ul>
+            </div>
+
+            <div class="tui-box">
+              <div class="tui-box-head">
+                <span>▪ Chi tiết Container &amp; Kế hoạch an toàn</span>
+                <span>[/] cuộn · đã che bí mật</span>
+              </div>
+              <div class="tui-detail">
+                <dl class="tui-kv">
+                  <dt>Container</dt><dd id="dk-name">erp-api-1 · ghcr.io/konexforge/erp-api:main</dd>
+                  <dt>Cơ chế</dt><dd id="dk-source">Compose · konexforge-erp / api</dd>
+                  <dt>Trạng thái</dt><dd id="dk-state">đang chạy · ↑ digest mới sha256:999999999999</dd>
+                </dl>
+                <ul class="tui-plan-list" id="dk-plan">
+                  <li><b>$ </b>docker compose -p konexforge-erp -f compose.yaml pull api</li>
+                  <li><b>$ </b>docker compose -p konexforge-erp -f compose.yaml up -d --no-deps api</li>
+                </ul>
+                <div class="sim-box">
+                  <div class="sim-top">
+                    <span class="sim-stage" id="dk-sim-stage">Sẵn sàng kiểm thử quy trình cập nhật container</span>
+                    <span id="dk-sim-pct">0%</span>
+                  </div>
+                  <div class="sim-track"><div class="sim-fill" id="dk-sim-fill"></div></div>
+                  <button type="button" class="sim-btn" id="dk-sim-btn">▶ Mô phỏng Compose Pull &amp; Up</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="tui-dock">
+            <span><b>U</b> Cập nhật</span>
+            <span><b>N</b> Mục chọn</span>
+            <span><b>A</b> Tất cả (xác nhận)</span>
+            <span><b>/</b> Tìm</span>
+            <span><b>V</b> Lọc</span>
+            <span><b>[/]</b> Cuộn chi tiết</span>
+            <span><b>C</b> Dừng &amp; khôi phục</span>
+          </div>
+        </div>
+
+        <!-- Chế độ 3: CLI JSON -->
         <pre class="wb-code-panel" data-wb-panel="json" hidden><span class="tok-c"># Xuất JSON đã che bí mật cho CI, script và hệ thống giám sát</span>
 <span class="tok-k">&gt;</span> deguenv --check --group "AI CLI" --json
 {
   <span class="tok-k">"tool"</span>: <span class="tok-s">"deguenv"</span>,
-  <span class="tok-k">"version"</span>: <span class="tok-s">"0.3.0"</span>,
+  <span class="tok-k">"version"</span>: <span class="tok-s">"0.3.1"</span>,
   <span class="tok-k">"platform"</span>: <span class="tok-s">"windows-x86_64"</span>,
   <span class="tok-k">"summary"</span>: { <span class="tok-k">"scanned"</span>: <span class="tok-n">14</span>, <span class="tok-k">"updatesAvailable"</span>: <span class="tok-n">3</span>, <span class="tok-k">"secretsRedacted"</span>: <span class="tok-ok">true</span> },
   <span class="tok-k">"items"</span>: [
@@ -304,10 +418,94 @@ Kết quả Doctor: 3 đạt, 1 lệch phiên bản (mã thoát 1)</pre>
 
       <!-- Thanh chỉ số -->
       <div class="telemetry" aria-label="Thông số nổi bật">
+        <div class="tel-cell"><span class="tel-num">F5</span><span class="tel-label">Docker Container · Compose &amp; Rollback</span></div>
         <div class="tel-cell"><span class="tel-num">14</span><span class="tel-label">AI CLI &amp; Local LLM</span></div>
         <div class="tel-cell"><span class="tel-num">13+</span><span class="tel-label">Runtime cốt lõi &amp; C/C++</span></div>
         <div class="tel-cell"><span class="tel-num">5</span><span class="tel-label">Theme TUI (+ Đơn sắc)</span></div>
-        <div class="tel-cell"><span class="tel-num">0</span><span class="tel-label">Phụ thuộc Node.js</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= GIỚI THIỆU CHUYÊN SÂU DOCKER CONTAINER (F5) ================= -->
+  <section id="docker" class="band">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <span class="sec-tag">01 // MỚI TỪ v0.3 · DOCKER CONTAINER (F5)</span>
+          <h2>Kiểm tra registry và cập nhật Docker container an toàn — tự rollback khi lỗi.</h2>
+        </div>
+        <p>Nhấn <kbd>F5</kbd> (hoặc <kbd>C</kbd> từ Công cụ) hay chạy <code>deguenv --docker</code>. DeguEnv không tự ý đổi tag của bạn: chỉ kiểm tra xem có digest mới đằng sau đúng tag đang dùng không, hiển thị trước toàn bộ lệnh đã che bí mật và tự khôi phục bản dự phòng nếu xảy ra sự cố.</p>
+      </div>
+
+      <div class="docker-showcase">
+        <div class="docker-pillars">
+          <article class="docker-pillar">
+            <h3>Kiểm tra Digest OCI Registry v2 không tốn hạn mức</h3>
+            <p>Gửi truy vấn <code>HEAD</code> siêu nhẹ qua Docker Hub, GHCR, Quay, MCR, loopback và private registry mà không đốt lượt pull Docker Hub. Tự chuyển sang <code>docker buildx imagetools</code> dùng phiên <code>docker login</code> và kho chứng chỉ TLS hệ thống, kèm gợi ý tag mới cùng định dạng (VD <code>16.4-alpine → 17.2-alpine</code>).</p>
+          </article>
+          <article class="docker-pillar">
+            <h3>Cập nhật chuẩn Docker Compose</h3>
+            <p>Tự đọc nhãn <code>com.docker.compose.*</code>, kiểm tra tệp cấu hình dự án trên máy rồi chạy đúng <code>docker compose pull</code> + <code>up -d --no-deps</code> mà không ảnh hưởng các service khác.</p>
+          </article>
+          <article class="docker-pillar">
+            <h3>Tạo lại Container độc lập + Dự phòng &amp; Rollback tự động</h3>
+            <p>Dựng lại lệnh <code>docker create</code> từ <code>docker inspect</code> mới nhất — giữ nguyên cổng, bind mount, anonymous volume, mạng, alias, IP tĩnh, healthcheck, restart policy, giới hạn tài nguyên và biến môi trường người dùng (bỏ mặc định ảnh cũ để ảnh mới có hiệu lực). Tự kiểm tra healthcheck và khôi phục bản dự phòng ngay khi lỗi hoặc bị hủy.</p>
+          </article>
+          <article class="docker-pillar">
+            <h3>Hàng rào an toàn &amp; Nhãn bỏ qua</h3>
+            <p>Tự chặn các cấu hình không an toàn (<code>--rm</code>, Swarm, Kubernetes, storage/blkio đặc thù), tôn trọng nhãn <code>deguenv.update=false</code>, che giá trị <code>--env</code> khi xem kế hoạch và giữ khóa liên tiến trình riêng cho từng container.</p>
+          </article>
+        </div>
+
+        <div class="docker-tracks">
+          <div class="track-card">
+            <div class="track-head">
+              <h3>Luồng Docker Compose</h3>
+              <span class="badge-live">Theo tệp dự án</span>
+            </div>
+            <div class="track-flow">
+              <span class="tf-node">HEAD digest</span><span class="tf-arrow">→</span>
+              <span class="tf-node">Xác nhận</span><span class="tf-arrow">→</span>
+              <span class="tf-node">compose pull</span><span class="tf-arrow">→</span>
+              <span class="tf-node ok">up -d --no-deps ✓</span>
+            </div>
+          </div>
+
+          <div class="track-card highlight">
+            <div class="track-head">
+              <h3>Luồng Container độc lập + Tự khôi phục</h3>
+              <span class="badge-live">Không phỏng đoán</span>
+            </div>
+            <div class="track-flow">
+              <span class="tf-node">docker pull</span><span class="tf-arrow">→</span>
+              <span class="tf-node">dừng &amp; đổi tên backup</span><span class="tf-arrow">→</span>
+              <span class="tf-node">create + mạng</span><span class="tf-arrow">→</span>
+              <span class="tf-node ok">chạy &amp; kiểm tra khỏe ✓</span><span class="tf-arrow">→</span>
+              <span class="tf-node">xóa backup</span>
+            </div>
+            <div class="track-flow">
+              <span class="tf-node warn">Khi lỗi hoặc bấm C hủy</span><span class="tf-arrow">→</span>
+              <span class="tf-node warn">xóa bản lỗi → trả tên backup → khởi động lại bản cũ</span>
+            </div>
+          </div>
+
+          <div class="docker-cli-box">
+            <div class="docker-cli-head">
+              <span>Tự động hóa Docker qua CLI &amp; CI</span>
+              <button type="button" class="cmd-copy" data-copy-text="deguenv --docker-update all --plan">Sao chép</button>
+            </div>
+            <pre style="margin:0"><span class="tok-c"># Liệt kê toàn bộ container &amp; kiểm tra OCI registry</span>
+<span class="tok-k">&gt;</span> deguenv --docker
+<span class="tok-k">&gt;</span> deguenv --docker --json
+
+<span class="tok-c"># Xem trước lệnh chi tiết (đã che bí mật), sau đó chạy</span>
+<span class="tok-k">&gt;</span> deguenv --docker-update all --plan
+<span class="tok-k">&gt;</span> deguenv --docker-update nginx-proxy --yes --json
+
+<span class="tok-c"># Bỏ qua container chỉ định bằng label</span>
+<span class="tok-s">--label deguenv.update=false</span></pre>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -317,7 +515,7 @@ Kết quả Doctor: 3 đạt, 1 lệch phiên bản (mã thoát 1)</pre>
     <div class="container">
       <div class="sec-head">
         <div>
-          <span class="sec-tag">01 // MA TRẬN HỆ SINH THÁI</span>
+          <span class="sec-tag">02 // MA TRẬN HỆ SINH THÁI</span>
           <h2>Tìm nhanh mọi runtime, AI CLI và trình quản lý gói được hỗ trợ.</h2>
         </div>
         <p>Công cụ chưa cài được ẩn mặc định (tra cứu <code>PATH</code> O(1) không tốn thời gian quét). Lọc hoặc gõ tên bên dưới để xem bộ chuyển đổi của DeguEnv.</p>
@@ -406,7 +604,7 @@ Kết quả Doctor: 3 đạt, 1 lệch phiên bản (mã thoát 1)</pre>
     <div class="container">
       <div class="sec-head">
         <div>
-          <span class="sec-tag">02 // KIẾN TRÚC LÕI</span>
+          <span class="sec-tag">03 // KIẾN TRÚC LÕI</span>
           <h2>Giải quyết tận gốc các lỗi thực tế hay làm gãy công cụ cập nhật.</h2>
         </div>
         <p>Thiết kế cho máy làm việc hằng ngày trên Windows và Linux — an toàn, rõ ràng và có khả năng khôi phục khi sự cố xảy ra.</p>
@@ -448,16 +646,22 @@ Kết quả Doctor: 3 đạt, 1 lệch phiên bản (mã thoát 1)</pre>
           </div>
         </article>
 
-        <article class="bento-card span-3">
+        <article class="bento-card span-2">
           <span class="bento-kicker">KHỞI ĐỘNG TỨC THÌ</span>
           <h3>Hiển thị snapshot ngay khung hình đầu tiên</h3>
           <p>Nạp ngay <code>last-scan.json</code> khi mở TUI trong khi các luồng nền quét mới song song, kết hợp tra cứu <code>PATH</code> O(1) và đọc trực tiếp thư mục cài đặt <code>npm</code>, Cargo.</p>
         </article>
 
-        <article class="bento-card span-3">
+        <article class="bento-card span-2">
+          <span class="bento-kicker">CẬP NHẬT DOCKER CONTAINER (F5)</span>
+          <h3>Cập nhật Compose &amp; container độc lập kèm rollback tự động</h3>
+          <p>Kiểm tra digest trên OCI Registry v2 không tốn hạn mức pull Docker Hub (tự chuyển qua <code>docker buildx</code> cho registry riêng). Cập nhật service Compose bằng tệp dự án hoặc tạo lại container độc lập từ <code>docker inspect</code> với bản dự phòng khôi phục ngay khi lỗi.</p>
+        </article>
+
+        <article class="bento-card span-2">
           <span class="bento-kicker">KHÔI PHỤC &amp; CHE BÍ MẬT</span>
           <h3>Khóa tài nguyên, nhật ký giao dịch &amp; rollback</h3>
-          <p>Khóa liên tiến trình chống xung đột, khôi phục phiên gián đoạn từ nhật ký (<code>R</code>), xác nhận trước khi nâng cấp <code>MAJOR</code> (<code>A</code>) và tự che token/mật khẩu trong mọi log và báo cáo JSON.</p>
+          <p>Khóa liên tiến trình chống xung đột cho cả runtime và Docker container, khôi phục phiên gián đoạn từ nhật ký (<code>R</code>), xác nhận trước khi nâng cấp <code>MAJOR</code> (<code>A</code>) và tự che token/mật khẩu trong mọi log và báo cáo JSON.</p>
         </article>
       </div>
     </div>
@@ -468,7 +672,7 @@ Kết quả Doctor: 3 đạt, 1 lệch phiên bản (mã thoát 1)</pre>
     <div class="container">
       <div class="sec-head">
         <div>
-          <span class="sec-tag">03 // CÀI ĐẶT</span>
+          <span class="sec-tag">04 // CÀI ĐẶT</span>
           <h2>File chạy Rust độc lập — chọn kênh phù hợp.</h2>
         </div>
         <p>Xây dựng riêng cho <strong>Windows x64</strong> và <strong>Linux x64</strong>. Mỗi bản phát hành trên GitHub đều đi kèm tệp kiểm tra <code>SHA256SUMS</code>.</p>
@@ -478,28 +682,28 @@ Kết quả Doctor: 3 đạt, 1 lệch phiên bản (mã thoát 1)</pre>
         <article class="inst-card featured">
           <div class="inst-head">
             <h3>Windows x64 (.zip)</h3>
-            <span class="badge-live">v0.3.0 Có sẵn</span>
+            <span class="badge-live">v0.3.1 Có sẵn</span>
           </div>
           <p>File thực thi MSVC kèm biểu tượng <code>.exe</code>, Windows Task Scheduler, tự bật UAC khi cần và cập nhật PHP Portable nguyên tử.</p>
-          <div class="code-snippet"><pre>&gt; Expand-Archive deguenv-v0.3.0-windows-x86_64.zip -DestinationPath .\deguenv
+          <div class="code-snippet"><pre>&gt; Expand-Archive deguenv-v0.3.1-windows-x86_64.zip -DestinationPath .\deguenv
 &gt; .\deguenv\deguenv.exe --demo</pre></div>
           <div class="inst-actions">
             <a class="btn btn-primary" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Tải Windows .zip</a>
-            <button type="button" class="cmd-copy" data-copy-text="Expand-Archive deguenv-v0.3.0-windows-x86_64.zip -DestinationPath .\deguenv">Sao chép</button>
+            <button type="button" class="cmd-copy" data-copy-text="Expand-Archive deguenv-v0.3.1-windows-x86_64.zip -DestinationPath .\deguenv">Sao chép</button>
           </div>
         </article>
 
         <article class="inst-card featured">
           <div class="inst-head">
             <h3>Linux x64 (.tar.gz)</h3>
-            <span class="badge-live">v0.3.0 Có sẵn</span>
+            <span class="badge-live">v0.3.1 Có sẵn</span>
           </div>
           <p>Bản dựng x86_64 cho Ubuntu, Debian, Fedora, Arch và WSL với thư mục cấu hình chuẩn XDG (<code>$XDG_DATA_HOME/deguenv</code>).</p>
-          <div class="code-snippet"><pre>$ tar -xzf deguenv-v0.3.0-linux-x86_64.tar.gz
+          <div class="code-snippet"><pre>$ tar -xzf deguenv-v0.3.1-linux-x86_64.tar.gz
 $ ./deguenv --check</pre></div>
           <div class="inst-actions">
             <a class="btn btn-primary" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Tải Linux .tar.gz</a>
-            <button type="button" class="cmd-copy" data-copy-text="tar -xzf deguenv-v0.3.0-linux-x86_64.tar.gz && ./deguenv --check">Sao chép</button>
+            <button type="button" class="cmd-copy" data-copy-text="tar -xzf deguenv-v0.3.1-linux-x86_64.tar.gz && ./deguenv --check">Sao chép</button>
           </div>
         </article>
 
@@ -519,7 +723,7 @@ $ deguenv --demo --color always</pre></div>
         <article class="inst-card featured">
           <div class="inst-head">
             <h3>npm &amp; npx</h3>
-            <span class="badge-live">v0.3.0 Có sẵn</span>
+            <span class="badge-live">v0.3.1 Có sẵn</span>
           </div>
           <p>Cài đặt nhanh không cần biên dịch qua <code>npm</code> hoặc chạy thử tức thì bằng <code>npx</code>. Tự động tải đúng gói binary cho máy của bạn (Windows x64, Linux x64 / ARM64).</p>
           <div class="code-snippet"><pre>$ npm install -g deguenv
@@ -538,7 +742,7 @@ $ npx deguenv --demo</pre></div>
     <div class="container">
       <div class="sec-head">
         <div>
-          <span class="sec-tag">04 // PHÍM TẮT TUI</span>
+          <span class="sec-tag">05 // PHÍM TẮT TUI</span>
           <h2>Thao tác trọn vẹn chỉ bằng một phím bấm.</h2>
         </div>
         <p>Hỗ trợ đầy đủ chuột song song với hệ thống phím tắt mạch lạc cho điều hướng, cập nhật và khôi phục.</p>
@@ -577,6 +781,17 @@ $ npx deguenv --demo</pre></div>
             <li><span>Sửa lỗi / Rollback / Khôi phục nhật ký</span><span><kbd>E</kbd> <kbd>X</kbd> <kbd>R</kbd></span></li>
           </ul>
         </div>
+
+        <div class="key-group">
+          <h3>// Thẻ Docker (F5)</h3>
+          <ul class="key-list">
+            <li><span>Mở màn hình Docker container</span><span><kbd>F5</kbd> / <kbd>C</kbd></span></li>
+            <li><span>Cập nhật mục trỏ / đã chọn / tất cả (hỏi xác nhận)</span><span><kbd>U</kbd> <kbd>N</kbd> <kbd>A</kbd></span></li>
+            <li><span>Tìm container / đổi bộ lọc trạng thái</span><span><kbd>/</kbd> <kbd>V</kbd></span></li>
+            <li><span>Cuộn khung Chi tiết &amp; kế hoạch lệnh</span><span><kbd>[</kbd> / <kbd>]</kbd></span></li>
+            <li><span>Kiểm tra lại registry / dừng &amp; khôi phục</span><span><kbd>R</kbd> <kbd>C</kbd></span></li>
+          </ul>
+        </div>
       </div>
     </div>
   </section>
@@ -586,7 +801,7 @@ $ npx deguenv --demo</pre></div>
     <div class="container">
       <div class="sec-head">
         <div>
-          <span class="sec-tag">05 // HỎI ĐÁP</span>
+          <span class="sec-tag">06 // HỎI ĐÁP</span>
           <h2>Giải đáp nhanh các câu hỏi thường gặp.</h2>
         </div>
       </div>
@@ -621,6 +836,14 @@ $ npx deguenv --demo</pre></div>
           <div class="faq-body">Đặt tệp <code>.deguenv.json</code> khai báo dải phiên bản runtime ở gốc dự án và chạy <code>deguenv --doctor</code> (hoặc <code>--doctor --json</code>). Trả mã <code>0</code> khi đạt và <code>1</code> khi thiếu hoặc lệch phiên bản.</div>
         </details>
         <details class="faq-item">
+          <summary>DeguEnv cập nhật Docker container an toàn như thế nào?</summary>
+          <div class="faq-body">Nhấn <kbd>F5</kbd> (hoặc chạy <code>deguenv --docker</code>). DeguEnv kiểm tra digest OCI Registry v2 mà không đổi tag và không tốn hạn mức pull. Service Compose chạy <code>docker compose pull</code> &amp; <code>up -d --no-deps</code>; container độc lập được đổi tên dự phòng, tạo lại từ <code>docker inspect</code>, kiểm tra healthcheck và tự động rollback nếu gặp lỗi.</div>
+        </details>
+        <details class="faq-item">
+          <summary>DeguEnv có hỗ trợ private registry và bỏ qua container không?</summary>
+          <div class="faq-body">Có. Các registry cần xác thực hoặc chứng chỉ TLS nội bộ sẽ tự chuyển qua <code>docker buildx imagetools</code> dùng phiên <code>docker login</code> và kho chứng chỉ hệ thống. Gắn nhãn <code>deguenv.update=false</code> để bỏ qua container; Swarm, Kubernetes và <code>--rm</code> được bảo vệ tự động.</div>
+        </details>
+        <details class="faq-item">
           <summary>Giao diện TUI có bao nhiêu theme và ngôn ngữ?</summary>
           <div class="faq-body">Có 5 bộ giao diện màu (Obsidian, Sáng, Midnight, Forest, Warm Dark) đổi nhanh bằng <kbd>Ctrl+T</kbd>, chế độ đơn sắc (<code>--color never</code>), cùng giao diện Tiếng Việt và Tiếng Anh đầy đủ.</div>
         </details>
@@ -635,10 +858,10 @@ $ npx deguenv --demo</pre></div>
         <img class="closing-mascot" src="/assets/mascot-128.png" width="96" height="96" alt="Linh vật DeguEnv">
         <div class="closing-copy">
           <h2>Sẵn sàng hợp nhất môi trường phát triển của bạn?</h2>
-          <p>Tải ngay DeguEnv v0.3.0 cho Windows x64 hoặc Linux x64, hoặc chạy <code>deguenv --demo</code> trước để khám phá trọn vẹn mọi màn hình mà không chỉnh sửa hệ thống.</p>
+          <p>Tải ngay DeguEnv v0.3.1 cho Windows x64 hoặc Linux x64, hoặc chạy <code>deguenv --demo</code> trước để khám phá trọn vẹn mọi màn hình mà không chỉnh sửa hệ thống.</p>
         </div>
         <div class="closing-btns">
-          <a class="btn btn-primary" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Tải bản v0.3.0</a>
+          <a class="btn btn-primary" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Tải bản v0.3.1</a>
           <a class="btn btn-outline" href="https://github.com/cmm-cmm/DeguEnv">Xem trên GitHub</a>
         </div>
       </div>
@@ -649,7 +872,7 @@ $ npx deguenv --demo</pre></div>
 <footer class="site-footer">
   <div class="container">
     <div class="footer-row">
-      <div><strong>DeguEnv v0.3.0</strong> · Giấy phép MIT · Sản phẩm của <a href="https://konexforge.com/">KonexForge</a></div>
+      <div><strong>DeguEnv v0.3.1</strong> · Giấy phép MIT · Sản phẩm của <a href="https://konexforge.com/">KonexForge</a></div>
       <nav class="footer-links" aria-label="Chân trang">
         <a href="https://github.com/cmm-cmm/DeguEnv">GitHub</a>
         <a href="https://www.npmjs.com/package/deguenv">npm</a>

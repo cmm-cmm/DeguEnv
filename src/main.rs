@@ -876,17 +876,13 @@ fn run_docker(app: &App, cancel: &AtomicBool) -> Result<u8> {
         let plans: Vec<_> = chosen
             .iter()
             .map(|container| {
-                let steps = if args.demo {
-                    Ok(Vec::new())
-                } else {
-                    docker::plan(container, &raw)
-                };
+                let steps = docker::preview(container, &raw, args.demo);
                 json!({
                     "name": container.name,
                     "image": container.image,
                     "status": docker_status(container),
-                    "steps": steps.as_ref().map(|steps| steps.iter().map(|s| docker::display_command(&s.command)).collect::<Vec<_>>()).ok(),
-                    "error": steps.err().map(|e| process::redact(&format!("{e:#}"))),
+                    "steps": steps.as_ref().ok(),
+                    "error": steps.err(),
                 })
             })
             .collect();
@@ -910,6 +906,7 @@ fn run_docker(app: &App, cancel: &AtomicBool) -> Result<u8> {
     }
     let log = Log::new(&app.store)?;
     let updater = docker::Updater {
+        store: Some(&app.store),
         timeout,
         cancel,
         demo: args.demo,
@@ -918,10 +915,14 @@ fn run_docker(app: &App, cancel: &AtomicBool) -> Result<u8> {
     let mut session = docker::Session::start(&log, args.demo, args.dry_run);
     for container in chosen {
         if !container.has_update() && !args.dry_run {
-            println!("{}: không có bản mới", container.name);
+            if !args.json {
+                println!("{}: không có bản mới", container.name);
+            }
             continue;
         }
-        println!("» {} ({})", container.name, container.image);
+        if !args.json {
+            println!("» {} ({})", container.name, container.image);
+        }
         let id = format!("docker:{}", container.name);
         let report = |step: &str, line: &str| {
             let _ = log.entry(&id, step, line);
@@ -930,7 +931,9 @@ fn run_docker(app: &App, cancel: &AtomicBool) -> Result<u8> {
             }
         };
         let result = updater.update(container, &report);
-        if let Err(error) = &result {
+        if let Err(error) = &result
+            && !args.json
+        {
             eprintln!("  ✖ {}", process::redact(&format!("{error:#}")));
         }
         session.record(container, &result);

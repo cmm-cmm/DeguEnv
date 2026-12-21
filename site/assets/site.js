@@ -54,6 +54,10 @@
       prompt: ">",
       text: "npx deguenv --demo"
     },
+    docker: {
+      prompt: ">",
+      text: "deguenv --docker"
+    },
     cargo: {
       prompt: ">",
       text: "cargo install --git https://github.com/cmm-cmm/DeguEnv --locked"
@@ -125,27 +129,37 @@
   var wbModes = document.querySelectorAll(".wb-mode[data-wb-mode]");
   var wbPanels = document.querySelectorAll("[data-wb-panel]");
   var wbThemesBar = document.getElementById("wb-themes-bar");
+  var tuiFrame = document.getElementById("wb-tui-frame");
+  var dockerFrame = document.getElementById("wb-docker-frame");
+
+  function switchWbMode(target) {
+    wbModes.forEach(function (b) {
+      b.setAttribute("aria-selected", b.getAttribute("data-wb-mode") === target ? "true" : "false");
+    });
+    wbPanels.forEach(function (panel) {
+      panel.hidden = panel.getAttribute("data-wb-panel") !== target;
+    });
+    if (wbThemesBar) {
+      wbThemesBar.style.display = (target === "tui" || target === "docker") ? "inline-flex" : "none";
+    }
+  }
   wbModes.forEach(function (btn) {
     btn.addEventListener("click", function () {
-      var target = btn.getAttribute("data-wb-mode");
-      wbModes.forEach(function (b) {
-        b.setAttribute("aria-selected", b === btn ? "true" : "false");
-      });
-      wbPanels.forEach(function (panel) {
-        panel.hidden = panel.getAttribute("data-wb-panel") !== target;
-      });
-      if (wbThemesBar) {
-        wbThemesBar.style.display = target === "tui" ? "inline-flex" : "none";
-      }
+      switchWbMode(btn.getAttribute("data-wb-mode"));
+    });
+  });
+  document.querySelectorAll("[data-jump-wb]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      switchWbMode(btn.getAttribute("data-jump-wb"));
     });
   });
 
-  var tuiFrame = document.getElementById("wb-tui-frame");
   var tuiThemeBtns = document.querySelectorAll(".wb-theme[data-tui-theme]");
   tuiThemeBtns.forEach(function (btn) {
     btn.addEventListener("click", function () {
       var t = btn.getAttribute("data-tui-theme");
       if (tuiFrame) tuiFrame.setAttribute("data-tui-theme", t);
+      if (dockerFrame) dockerFrame.setAttribute("data-tui-theme", t);
       tuiThemeBtns.forEach(function (b) {
         b.setAttribute("aria-pressed", b === btn ? "true" : "false");
       });
@@ -231,6 +245,125 @@
         }
       }
       step();
+    });
+  }
+
+  /* 4b. Interactive Docker Tab Simulator (F5) */
+  var dkFilterBtns = document.querySelectorAll(".tui-grp[data-dk-filter]");
+  var dkRows = document.querySelectorAll(".tui-item[data-dk-kind]");
+  var dkName = document.getElementById("dk-name");
+  var dkSource = document.getElementById("dk-source");
+  var dkState = document.getElementById("dk-state");
+  var dkPlan = document.getElementById("dk-plan");
+  var dkSimBtn = document.getElementById("dk-sim-btn");
+  var dkSimFill = document.getElementById("dk-sim-fill");
+  var dkSimStage = document.getElementById("dk-sim-stage");
+  var dkSimPct = document.getElementById("dk-sim-pct");
+  var dkTimer = null;
+  var activeDkMode = "compose";
+
+  function selectDockerRow(row) {
+    if (!row) return;
+    dkRows.forEach(function (r) { r.classList.remove("selected"); });
+    row.classList.add("selected");
+    activeDkMode = row.getAttribute("data-dk-mode") || "compose";
+    if (dkName) dkName.textContent = row.getAttribute("data-title") || "";
+    if (dkSource) dkSource.textContent = row.getAttribute("data-source") || "";
+    if (dkState) dkState.textContent = row.getAttribute("data-state") || "";
+    if (dkPlan) {
+      var steps = (row.getAttribute("data-plan") || "").split("||").filter(Boolean);
+      dkPlan.innerHTML = "";
+      steps.forEach(function (step) {
+        var li = document.createElement("li");
+        var b = document.createElement("b");
+        b.textContent = "$ ";
+        li.appendChild(b);
+        li.appendChild(document.createTextNode(step));
+        dkPlan.appendChild(li);
+      });
+    }
+    if (dkSimBtn) {
+      var blocked = activeDkMode === "blocked" || activeDkMode === "current";
+      dkSimBtn.disabled = blocked;
+      dkSimBtn.textContent = blocked
+        ? (isVi ? "Không cần hoặc chặn tự động để an toàn" : "Up to date or safely blocked")
+        : (activeDkMode === "recreate"
+            ? (isVi ? "▶ Mô phỏng Recreate + Healthcheck" : "▶ Simulate Recreate + Healthcheck")
+            : (isVi ? "▶ Mô phỏng Compose Pull & Up" : "▶ Simulate Compose Pull & Up"));
+    }
+    if (dkSimFill) dkSimFill.style.width = "0%";
+    if (dkSimPct) dkSimPct.textContent = "0%";
+    if (dkSimStage) {
+      dkSimStage.textContent = isVi
+        ? "Sẵn sàng kiểm thử quy trình cập nhật container"
+        : "Ready to simulate container update flow";
+    }
+  }
+  dkRows.forEach(function (row) {
+    row.addEventListener("click", function () { selectDockerRow(row); });
+  });
+  dkFilterBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var f = btn.getAttribute("data-dk-filter");
+      dkFilterBtns.forEach(function (b) {
+        b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+      });
+      var first = null;
+      dkRows.forEach(function (row) {
+        var kind = row.getAttribute("data-dk-kind") || "";
+        var hasUpd = row.getAttribute("data-dk-upd") === "true";
+        var show = f === "all" || (f === "updates" ? hasUpd : kind === f);
+        row.hidden = !show;
+        if (show && !first) first = row;
+      });
+      if (first) selectDockerRow(first);
+    });
+  });
+  if (dkSimBtn && dkSimFill && dkSimStage && dkSimPct) {
+    dkSimBtn.addEventListener("click", function () {
+      if (dkTimer) window.clearTimeout(dkTimer);
+      dkSimBtn.disabled = true;
+      var steps = activeDkMode === "recreate"
+        ? (isVi
+            ? [
+                { label: "docker pull · tải image mới...", pct: 25 },
+                { label: "docker stop + rename → *-deguenv-backup", pct: 50 },
+                { label: "docker create (giữ port/volume/network/env)...", pct: 75 },
+                { label: "docker start · kiểm tra healthcheck...", pct: 95 },
+                { label: "✓ Khỏe mạnh · đã xóa backup (rollback sẵn sàng)", pct: 100 }
+              ]
+            : [
+                { label: "docker pull · fetching digest...", pct: 25 },
+                { label: "docker stop + rename → *-deguenv-backup", pct: 50 },
+                { label: "docker create (ports/volumes/networks/env)...", pct: 75 },
+                { label: "docker start · verifying healthcheck...", pct: 95 },
+                { label: "✓ Healthy · backup removed (auto-rollback guarded)", pct: 100 }
+              ])
+        : (isVi
+            ? [
+                { label: "docker compose pull · tải image service...", pct: 40 },
+                { label: "docker compose up -d --no-deps...", pct: 80 },
+                { label: "✓ Đã cập nhật service & ghi lịch sử", pct: 100 }
+              ]
+            : [
+                { label: "docker compose pull · fetching service image...", pct: 40 },
+                { label: "docker compose up -d --no-deps...", pct: 80 },
+                { label: "✓ Service updated & logged to history", pct: 100 }
+              ]);
+      var idx = 0;
+      function tick() {
+        var s = steps[idx];
+        dkSimStage.textContent = s.label;
+        dkSimPct.textContent = s.pct + "%";
+        dkSimFill.style.width = s.pct + "%";
+        idx += 1;
+        if (idx < steps.length) {
+          dkTimer = window.setTimeout(tick, 540);
+        } else {
+          dkTimer = window.setTimeout(function () { dkSimBtn.disabled = false; }, 450);
+        }
+      }
+      tick();
     });
   }
 

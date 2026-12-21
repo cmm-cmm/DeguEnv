@@ -73,6 +73,32 @@ fn demo_plan_and_dry_run_do_not_create_real_transactions() {
     );
 }
 
+#[test]
+fn demo_docker_plan_and_update_emit_valid_json() {
+    let work = tempfile::tempdir().unwrap();
+    let path = work.path();
+    let plan = json_output(
+        path,
+        &["--demo", "--docker-update", "erp-api-1", "--plan", "--json"],
+    );
+    let plan = plan.as_array().unwrap();
+    assert_eq!(plan.len(), 1);
+    let steps = plan[0]["steps"].as_array().unwrap();
+    assert!(
+        steps
+            .iter()
+            .any(|step| step.as_str().is_some_and(|s| s.contains("compose"))),
+        "expected demo compose preview steps, got {steps:?}"
+    );
+    let session = json_output(
+        path,
+        &["--demo", "--docker-update", "erp-api-1", "--yes", "--json"],
+    );
+    assert_eq!(session["kind"], "docker");
+    assert_eq!(session["status"], "updated");
+    assert_eq!(session["tools"][0]["toolId"], "docker:erp-api-1");
+}
+
 #[cfg(windows)]
 #[test]
 fn custom_update_verifies_and_rolls_back_using_windows_scripts() {

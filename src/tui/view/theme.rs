@@ -43,7 +43,7 @@ pub(super) fn theme_color(theme: Theme, color: Color, background: bool) -> Color
 pub(super) fn light_color(color: Color, background: bool) -> Color {
     match (color, background) {
         (BG, true) => Color::Rgb(239, 244, 249),
-        (BG | TEXT, false) => Color::Rgb(24, 38, 58),
+        (BG | TEXT | SURFACE, false) => Color::Rgb(24, 38, 58),
         (SURFACE, true) => Color::Rgb(255, 255, 255),
         (RAISED, true) => Color::Rgb(221, 232, 244),
         (ALTERNATE, true) => Color::Rgb(247, 250, 254),

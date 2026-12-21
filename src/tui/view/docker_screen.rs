@@ -146,12 +146,64 @@ fn summary_line(frame: &mut Frame, area: Rect, ui: &Dashboard, language: Languag
             ));
         }
     }
+    if tab.filter != crate::tui::docker_tab::DockerFilter::All {
+        parts.push(emph(TEAL, format!("  ·  {}", tab.filter.label(language))));
+    }
+    if tab.searching || !tab.query.is_empty() {
+        parts.push(emph(
+            if tab.searching { AMBER } else { TEAL },
+            format!(
+                "  ·  /{}{}",
+                redact(&tab.query),
+                if tab.searching { "▏" } else { "" }
+            ),
+        ));
+    }
     frame.render_widget(Paragraph::new(Line::from(parts)), area);
+}
+
+fn localize_docker(text: &str, language: Language) -> String {
+    let clean = redact(text);
+    if language != Language::En {
+        return clean;
+    }
+    match clean.as_str() {
+        "Docker daemon chưa chạy. Hãy mở Docker Desktop hoặc khởi động dịch vụ Docker." => {
+            "Docker daemon is not running. Open Docker Desktop or start the Docker service.".into()
+        }
+        "Không tìm thấy Docker CLI trong PATH." => "Docker CLI was not found in PATH.".into(),
+        "Không có quyền truy cập Docker daemon (thêm tài khoản vào nhóm docker)." => {
+            "Permission denied accessing Docker daemon (add your user to the docker group).".into()
+        }
+        "Registry yêu cầu đăng nhập (docker login)" => {
+            "Registry requires authentication (docker login).".into()
+        }
+        "Container dùng --rm (tự xóa khi dừng); hãy tạo lại thủ công." => {
+            "Container uses --rm (auto-removed on stop); recreate it manually.".into()
+        }
+        "Container do Docker Swarm quản lý; hãy cập nhật service." => {
+            "Container is managed by Docker Swarm; update the Swarm service instead.".into()
+        }
+        "Container do Kubernetes quản lý." => "Container is managed by Kubernetes.".into(),
+        "Không biết file compose của dự án này." => {
+            "Compose configuration files for this project are unknown.".into()
+        }
+        _ if clean.starts_with("Không tìm thấy file compose trên máy này: ") => {
+            let rest = &clean["Không tìm thấy file compose trên máy này: ".len()..];
+            format!("Compose file not found on this machine: {rest}")
+        }
+        _ if clean.starts_with("DeguEnv chưa tạo lại được container có thiết lập: ") =>
+        {
+            let rest = &clean["DeguEnv chưa tạo lại được container có thiết lập: ".len()..];
+            format!("DeguEnv cannot recreate containers with setting: {rest}")
+        }
+        _ => clean,
+    }
 }
 
 fn unavailable(frame: &mut Frame, area: Rect, error: &str, language: Language) {
     let lines = vec![
-        Line::from(emph(AMBER, redact(error))),
+        Line::from(emph(AMBER, localize_docker(error, language))),
         Line::default(),
         Line::from(span(
             MUTED,
@@ -207,7 +259,8 @@ pub(super) fn status(
 }
 
 fn containers(frame: &mut Frame, area: Rect, ui: &mut Dashboard, language: Language) {
-    let total = ui.docker.containers.len();
+    let visible_indices = ui.docker.visible();
+    let total = visible_indices.len();
     let block = panel(
         language.text("Container", "Containers"),
         if ui.docker.counts().0 > 0 {
@@ -221,6 +274,11 @@ fn containers(frame: &mut Frame, area: Rect, ui: &mut Dashboard, language: Langu
     if total == 0 {
         let text = if ui.docker.listing {
             language.text("Đang đọc danh sách container…", "Reading containers…")
+        } else if !ui.docker.containers.is_empty() {
+            language.text(
+                "Không có container khớp bộ lọc hiện tại (Esc để xóa lọc).",
+                "No containers match the current filter (Esc to clear).",
+            )
         } else {
             language.text(
                 "Không có container nào trên Docker này.",
@@ -273,14 +331,14 @@ fn containers(frame: &mut Frame, area: Rect, ui: &mut Dashboard, language: Langu
             language.text("Trạng thái", "Status"),
         ]
     };
-    let rows: Vec<Row> = tab
-        .containers
+    let rows: Vec<Row> = visible_indices
         .iter()
         .enumerate()
         .skip(tab.offset)
         .take(visible)
-        .map(|(index, container)| {
-            let focused = index == tab.cursor;
+        .filter_map(|(vis_index, &real_index)| {
+            let container = tab.containers.get(real_index)?;
+            let focused = vis_index == tab.cursor;
             let selected = tab.selected.contains(&container.id);
             let mark = match (focused, selected, container.updatable()) {
                 (_, true, _) => emph(TEAL, if focused { "▸✓" } else { " ✓" }),
@@ -332,12 +390,12 @@ fn containers(frame: &mut Frame, area: Rect, ui: &mut Dashboard, language: Langu
             cells.push(Cell::from(Line::from(emph(color, label))));
             let background = if focused {
                 SELECTED
-            } else if index % 2 == 1 {
+            } else if vis_index % 2 == 1 {
                 ALTERNATE
             } else {
                 SURFACE
             };
-            Row::new(cells).style(style(TEXT).bg(background))
+            Some(Row::new(cells).style(style(TEXT).bg(background)))
         })
         .collect();
     let widths: Vec<Constraint> = if wide {
@@ -401,12 +459,15 @@ fn field(
     ]));
 }
 
-fn details(frame: &mut Frame, area: Rect, ui: &Dashboard, language: Language) {
+fn details(frame: &mut Frame, area: Rect, ui: &mut Dashboard, language: Language) {
     let t = |vi, en| language.text(vi, en);
     let block = panel(t("Chi tiết", "Details"), BORDER);
     let inner = block.inner(area);
+    ui.hits.docker_details = inner;
     frame.render_widget(block, area);
-    let Some(container) = ui.docker.focused() else {
+    let Some(container) = ui.docker.focused().cloned() else {
+        ui.docker.detail_scroll_max = 0;
+        ui.docker.detail_scroll = 0;
         return;
     };
     let mut lines = vec![Line::from(vec![
@@ -450,7 +511,12 @@ fn details(frame: &mut Frame, area: Rect, ui: &Dashboard, language: Language) {
             ),
             AMBER,
         ),
-        Check::Failed { error } => field(&mut lines, "Registry", redact(error), RED),
+        Check::Failed { error } => field(
+            &mut lines,
+            "Registry",
+            localize_docker(error, language),
+            RED,
+        ),
         _ => {}
     }
     if let Some(tag) = &container.newer_tag {
@@ -489,7 +555,7 @@ fn details(frame: &mut Frame, area: Rect, ui: &Dashboard, language: Language) {
             RED,
             t("Lần cập nhật trước lỗi:", "Last update failed:"),
         )));
-        lines.push(Line::from(span(RED, redact(error))));
+        lines.push(Line::from(span(RED, localize_docker(error, language))));
     }
     if container.has_update() {
         lines.push(Line::default());
@@ -514,15 +580,43 @@ fn details(frame: &mut Frame, area: Rect, ui: &Dashboard, language: Language) {
                     AMBER,
                     t("Cần cập nhật thủ công:", "Update manually:"),
                 )));
-                lines.push(Line::from(span(AMBER, redact(reason))));
+                lines.push(Line::from(span(AMBER, localize_docker(reason, language))));
             }
             None => {}
         }
     } else if let Some(blocker) = &container.blocker {
         lines.push(Line::default());
-        lines.push(Line::from(span(DIM, redact(blocker))));
+        lines.push(Line::from(span(DIM, localize_docker(blocker, language))));
     }
-    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+    let width = usize::from(inner.width).max(1);
+    let wrapped: usize = lines
+        .iter()
+        .map(|line| line.width().div_ceil(width).max(1))
+        .sum();
+    let max_scroll = wrapped.saturating_sub(usize::from(inner.height)) as u16;
+    ui.docker.detail_scroll_max = max_scroll;
+    ui.docker.detail_scroll = ui.docker.detail_scroll.min(max_scroll);
+    frame.render_widget(
+        Paragraph::new(lines)
+            .wrap(Wrap { trim: false })
+            .scroll((ui.docker.detail_scroll, 0)),
+        inner,
+    );
+    if max_scroll > 0 && area.width > 12 {
+        let hint = format!(" [/] {}/{} ", ui.docker.detail_scroll, max_scroll);
+        let hw = hint.chars().count() as u16;
+        if area.width > hw + 4 {
+            frame.render_widget(
+                Paragraph::new(Line::from(span(MUTED, hint))),
+                Rect {
+                    x: area.right() - hw - 2,
+                    y: area.bottom() - 1,
+                    width: hw,
+                    height: 1,
+                },
+            );
+        }
+    }
 }
 
 fn logs(frame: &mut Frame, area: Rect, ui: &Dashboard, language: Language) {
@@ -575,6 +669,12 @@ fn keys(frame: &mut Frame, area: Rect, ui: &Dashboard, language: Language) {
         vec![
             emph(TEAL, "   R "),
             span(TEXT, t("Kiểm tra lại", "Recheck")),
+        ],
+        vec![
+            emph(TEAL, "   / "),
+            span(TEXT, t("Tìm", "Find")),
+            emph(TEAL, "  V "),
+            span(TEXT, t("Lọc", "Filter")),
         ],
         vec![span(
             MUTED,

@@ -201,6 +201,10 @@ impl Store {
         );
     }
 
+    pub fn remove_cache(&self, key: &str) {
+        let _ = fs::remove_file(self.data.join("cache").join(format!("{}.json", hash(key))));
+    }
+
     pub fn load_preferences(&self) -> UiPreferences {
         read_json(&self.data.join("preferences.json")).unwrap_or_default()
     }

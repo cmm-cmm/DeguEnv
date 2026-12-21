@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DeguEnv — Universal Development Environment Manager for Windows &amp; Linux</title>
-<meta name="description" content="One tool. Every runtime. Always up to date. Free open-source Rust TUI &amp; CLI to scan, diagnose, and safely update runtimes, 14 AI coding CLIs, and global package managers on Windows x64 and Linux x64.">
-<meta name="keywords" content="DeguEnv, development environment manager, runtime updater, Rust TUI, AI CLI updater, Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI, Herdr, Node.js, Python, Go, GCC, Clang, Docker CLI, Project Doctor, Windows, Linux, KonexForge">
+<meta name="description" content="One tool. Every runtime. Every container. Free open-source Rust TUI &amp; CLI to scan, diagnose, and safely update runtimes, Docker containers (Compose &amp; standalone with auto-rollback), 14 AI coding CLIs, and global package managers on Windows x64 and Linux x64 / ARM64.">
+<meta name="keywords" content="DeguEnv, development environment manager, Docker container updater, Docker Compose updater, OCI registry digest check, runtime updater, Rust TUI, AI CLI updater, Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI, Herdr, Node.js, Python, Go, GCC, Clang, Project Doctor, Windows, Linux, KonexForge">
 <meta name="author" content="KonexForge">
 <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
 <meta name="theme-color" content="#060911">
@@ -61,7 +61,7 @@
       "name": "DeguEnv — Universal Development Environment Manager",
       "inLanguage": "en",
       "datePublished": "2026-12-15",
-      "dateModified": "2026-12-19",
+      "dateModified": "2026-12-21",
       "isPartOf": { "@id": "https://deguenv.konexforge.com/#site" },
       "about": { "@id": "https://deguenv.konexforge.com/#app" },
       "primaryImageOfPage": "https://deguenv.konexforge.com/assets/og-image.png"
@@ -71,12 +71,12 @@
       "@id": "https://deguenv.konexforge.com/#app",
       "name": "DeguEnv",
       "alternateName": ["deguenv", "DeguEnv CLI", "DeguEnv TUI"],
-      "description": "DeguEnv is a free, open-source Universal Development Environment Manager written in Rust. It discovers, diagnoses, and safely updates local runtimes (Rust, Node.js, Python, Go, C/C++, Java JDK, .NET SDK, Portable PHP, Composer, Bun, Deno, Flutter, Ruby, Zig), 14 AI coding CLIs (Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI, Herdr, Gemini CLI, Qwen Code, OpenCode, Ollama and more), and global package managers via a bilingual TUI and scriptable JSON CLI on Windows x64 and Linux x64.",
+      "description": "DeguEnv is a free, open-source Universal Development Environment Manager written in Rust. It discovers, diagnoses, and safely updates local runtimes (Rust, Node.js, Python, Go, C/C++, Java JDK, .NET SDK, Portable PHP, Composer, Bun, Deno, Flutter, Ruby, Zig), Docker containers (OCI Registry v2 digest checks, Docker Compose pull/up, and standalone container recreation with automatic rollback), 14 AI coding CLIs (Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI, Herdr, Gemini CLI, Qwen Code, OpenCode, Ollama and more), and global package managers via a bilingual TUI and scriptable JSON CLI on Windows x64 and Linux x64 / ARM64.",
       "url": "https://deguenv.konexforge.com/",
       "applicationCategory": "DeveloperApplication",
       "applicationSubCategory": "Development Environment Manager",
       "operatingSystem": "Windows x64, Linux x64, Linux ARM64",
-      "softwareVersion": "0.3.0",
+      "softwareVersion": "0.3.1",
       "datePublished": "2026-12-15",
       "installUrl": "https://deguenv.konexforge.com/#install",
       "downloadUrl": "https://github.com/cmm-cmm/DeguEnv/releases/latest",
@@ -86,7 +86,8 @@
       "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
       "screenshot": "https://deguenv.konexforge.com/assets/og-image.png",
       "featureList": [
-        "Fast single-pass PATH indexing, direct filesystem discovery for npm and Cargo, and instant snapshot startup",
+        "Docker Container Updater (F5 & --docker): checks OCI Registry v2 digests across Docker Hub, GHCR, Quay, MCR, and private registries (with docker buildx fallback), updates Compose services via project files, or recreates standalone containers from docker inspect with automatic healthcheck verification and backup rollback",
+        "Fast single-pass PATH indexing, direct filesystem discovery for npm, Cargo, and .NET global tools, and instant snapshot startup",
         "14 AI coding CLIs and local LLM runners: Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI, Herdr, Gemini CLI, Qwen Code, OpenCode, Cline CLI, Amp CLI, Goose, Aider, Kiro CLI, Ollama",
         "Core runtimes and toolchains: Rust (rustup), Node.js, Python (pymanager/uv/WinGet), Go, C/C++ (GCC/MSYS2, Clang/LLVM, CMake), Java JDK, .NET SDK, Windows Portable PHP, Composer, Bun, Deno, Flutter, Ruby, Zig",
         "Shell, DevOps and global package managers: Git, Lazygit, GitHub CLI, PowerShell 7+, Docker Desktop/CLI, npm, pnpm, pipx, uv, Cargo, .NET global tools, Homebrew and customTools",
@@ -135,6 +136,10 @@
           "acceptedAnswer": { "@type": "Answer", "text": "When an update fails with Permission denied on a protected system directory such as C:\\ProgramData, DeguEnv automatically triggers the native Windows UAC confirmation dialog, captures the elevated output cleanly, and verifies the new installed version." } },
         { "@type": "Question", "name": "What is Project Environment Doctor (deguenv --doctor)?",
           "acceptedAnswer": { "@type": "Answer", "text": "Place a .deguenv.json manifest specifying semver runtime requirements in your project root and run deguenv --doctor (or --doctor --json) to validate your local toolchain in CI or onboarding. It exits 0 when satisfied and 1 when missing or out of range." } },
+        { "@type": "Question", "name": "How does DeguEnv update Docker containers safely?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Open the F5 Docker tab (or run deguenv --docker). DeguEnv checks each container's OCI Registry v2 digest without changing its tag or burning Docker Hub pull limits. Compose services run docker compose pull and up -d --no-deps with their project files; standalone containers are stopped, renamed to a backup, recreated from docker inspect with identical ports, volumes, networks, and env overrides, verified healthy, and automatically rolled back if anything fails." } },
+        { "@type": "Question", "name": "Does DeguEnv support private Docker registries and opt-out labels?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. When an anonymous Registry v2 check requires authentication or a corporate root certificate, DeguEnv falls back to docker buildx imagetools using your docker login credentials and OS certificate store. Add label deguenv.update=false to opt any container out; Swarm, Kubernetes, and --rm containers are automatically protected." } },
         { "@type": "Question", "name": "Does DeguEnv support themes and multiple languages?",
           "acceptedAnswer": { "@type": "Answer", "text": "Yes. DeguEnv includes 5 curated TUI themes (Obsidian, Light, Midnight, Forest, Warm Dark) switchable with Ctrl+T, Monochrome mode (--color never), and full English and Vietnamese localization." } }
       ]
@@ -151,10 +156,11 @@
     <a class="brand-link" href="/" aria-label="DeguEnv home">
       <img src="/assets/mascot-128.png" width="30" height="30" alt="">
       <span class="brand-mark">Degu<b>Env</b></span>
-      <span class="ver-chip">v0.3.0</span>
+      <span class="ver-chip">v0.3.1</span>
     </a>
     <nav class="dock-nav" aria-label="Primary">
       <a href="#workbench">Workbench</a>
+      <a href="#docker">Docker F5</a>
       <a href="#ecosystems">Ecosystems</a>
       <a href="#architecture">Engine</a>
       <a href="#install">Install</a>
@@ -178,15 +184,16 @@
     <div class="container">
       <div class="hero-beacon">
         <span class="pulse-dot" aria-hidden="true"></span>
-        <span>v0.3.0 LIVE · Windows x64 &amp; Linux x64 / ARM64 · MIT Rust Binary</span>
+        <span>v0.3.1 LIVE · New Docker Tab (F5) · Windows x64 &amp; Linux x64 / ARM64</span>
       </div>
-      <h1>One tool. Every runtime.<br><em>Always up to date.</em></h1>
-      <p class="hero-sub">A fast, zero-dependency Rust control plane for discovering, diagnosing, and safely updating local runtimes, 14 AI coding CLIs, C/C++ toolchains, and global package managers — interactively in your terminal or headlessly in JSON.</p>
+      <h1>One tool. Every runtime &amp; container.<br><em>Always up to date.</em></h1>
+      <p class="hero-sub">A fast, zero-dependency Rust control plane for discovering, diagnosing, and safely updating local runtimes, <strong>Docker containers</strong> (Compose &amp; standalone with auto-rollback), 14 AI coding CLIs, C/C++ toolchains, and global packages — interactively in your terminal or headlessly in JSON.</p>
 
       <div class="cmd-bar" aria-label="Quick command bar">
         <div class="cmd-modes" role="tablist">
           <button type="button" class="cmd-mode" role="tab" aria-selected="true" data-cmd-key="npm">npm</button>
           <button type="button" class="cmd-mode" role="tab" aria-selected="false" data-cmd-key="npx">npx Demo</button>
+          <button type="button" class="cmd-mode" role="tab" aria-selected="false" data-cmd-key="docker">Docker CLI</button>
           <button type="button" class="cmd-mode" role="tab" aria-selected="false" data-cmd-key="cargo">Cargo</button>
           <button type="button" class="cmd-mode" role="tab" aria-selected="false" data-cmd-key="doctor">Project Doctor</button>
         </div>
@@ -199,7 +206,7 @@
       </div>
 
       <div class="hero-actions">
-        <a class="btn btn-primary" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Download v0.3.0</a>
+        <a class="btn btn-primary" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Download v0.3.1</a>
         <a class="btn btn-outline" href="#install">Install options</a>
         <a class="btn btn-outline" href="https://github.com/cmm-cmm/DeguEnv">GitHub Source</a>
       </div>
@@ -210,6 +217,7 @@
           <span class="wb-ident">&gt;_ deguenv · control-plane</span>
           <div class="wb-modes" role="tablist" aria-label="Console view">
             <button type="button" class="wb-mode" role="tab" aria-selected="true" data-wb-mode="tui">Interactive TUI</button>
+            <button type="button" class="wb-mode" role="tab" aria-selected="false" data-wb-mode="docker">Docker (F5)</button>
             <button type="button" class="wb-mode" role="tab" aria-selected="false" data-wb-mode="json">CLI --json</button>
             <button type="button" class="wb-mode" role="tab" aria-selected="false" data-wb-mode="doctor">--doctor</button>
           </div>
@@ -225,11 +233,11 @@
         <!-- Mode 1: Interactive TUI -->
         <div class="wb-tui" id="wb-tui-frame" data-wb-panel="tui" data-tui-theme="obsidian">
           <div class="tui-header">
-            <span class="tui-nav-item active">F1 Tools</span>
+            <button type="button" class="tui-nav-item tui-nav-btn active" data-jump-wb="tui">F1 Tools</button>
             <span class="tui-nav-item">F2 Jobs</span>
             <span class="tui-nav-item">F3 History</span>
             <span class="tui-nav-item">F4 Settings</span>
-            <span class="tui-nav-item">F5 Docker</span>
+            <button type="button" class="tui-nav-item tui-nav-btn" data-jump-wb="docker">F5 Docker</button>
             <span class="tui-nav-item">F6 About</span>
             <div class="tui-groups" aria-label="Filter TUI group">
               <button type="button" class="tui-grp" data-tui-group="all" aria-pressed="true">All</button>
@@ -304,12 +312,119 @@
           </div>
         </div>
 
-        <!-- Mode 2: CLI JSON -->
+        <!-- Mode 2: Interactive Docker Tab Simulator (F5) -->
+        <div class="wb-tui" id="wb-docker-frame" data-wb-panel="docker" data-tui-theme="obsidian" hidden>
+          <div class="tui-header">
+            <button type="button" class="tui-nav-item tui-nav-btn" data-jump-wb="tui">F1 Tools</button>
+            <span class="tui-nav-item">F2 Jobs</span>
+            <span class="tui-nav-item">F3 History</span>
+            <span class="tui-nav-item">F4 Settings</span>
+            <button type="button" class="tui-nav-item tui-nav-btn active" data-jump-wb="docker">F5 Docker</button>
+            <span class="tui-nav-item">F6 About</span>
+            <div class="tui-groups" aria-label="Filter Docker containers">
+              <button type="button" class="tui-grp" data-dk-filter="all" aria-pressed="true">All</button>
+              <button type="button" class="tui-grp" data-dk-filter="updates" aria-pressed="false">Updates</button>
+              <button type="button" class="tui-grp" data-dk-filter="compose" aria-pressed="false">Compose</button>
+              <button type="button" class="tui-grp" data-dk-filter="standalone" aria-pressed="false">Standalone</button>
+            </div>
+          </div>
+
+          <div class="tui-grid">
+            <div class="tui-box">
+              <div class="tui-box-head">
+                <span>▪ Docker Engine 29.1.3 · click any container to inspect plan</span>
+                <span>OCI v2 HEAD · zero pull-limit cost</span>
+              </div>
+              <ul class="tui-list">
+                <li class="tui-item selected" data-dk-kind="compose" data-dk-upd="true" data-dk-mode="compose"
+                    data-title="erp-api-1 · ghcr.io/konexforge/erp-api:main"
+                    data-source="Compose · konexforge-erp / api"
+                    data-state="running · ↑ newer digest sha256:999999999999"
+                    data-plan="docker compose -p konexforge-erp -f compose.yaml pull api||docker compose -p konexforge-erp -f compose.yaml up -d --no-deps api">
+                  <span>▸</span><span class="tui-name">erp-api-1</span><span class="tui-ver">ghcr.io/.../erp-api:main</span><span class="tui-tag upd">↑ Update</span>
+                </li>
+                <li class="tui-item" data-dk-kind="standalone" data-dk-upd="true" data-dk-mode="recreate"
+                    data-title="nginx-proxy · nginx:1.27"
+                    data-source="Standalone · rebuilt from docker inspect"
+                    data-state="running · ↑ newer digest sha256:777777777777"
+                    data-plan="docker pull nginx:1.27||docker stop -t 10 nginx-proxy &amp;&amp; docker rename nginx-proxy nginx-proxy-deguenv-backup||docker create --name nginx-proxy --env API_KEY=••• --publish 443:443/tcp nginx:1.27||docker start nginx-proxy → verify health → docker rm nginx-proxy-deguenv-backup">
+                  <span>•</span><span class="tui-name">nginx-proxy</span><span class="tui-ver">nginx:1.27</span><span class="tui-tag upd">↑ Update</span>
+                </li>
+                <li class="tui-item" data-dk-kind="standalone" data-dk-upd="true" data-dk-mode="recreate"
+                    data-title="portainer · portainer/portainer-ce:latest"
+                    data-source="Standalone · newer image already pulled"
+                    data-state="running · ↑ pulled locally, awaiting recreate"
+                    data-plan="docker stop -t 10 portainer &amp;&amp; docker rename portainer portainer-deguenv-backup||docker create --name portainer --volume portainer_data:/data portainer/portainer-ce:latest||docker start portainer → verify stable → docker rm portainer-deguenv-backup">
+                  <span>•</span><span class="tui-name">portainer</span><span class="tui-ver">portainer-ce:latest</span><span class="tui-tag upd">↑ Recreate</span>
+                </li>
+                <li class="tui-item" data-dk-kind="compose" data-dk-upd="false" data-dk-mode="current"
+                    data-title="erp-db-1 · postgres:16.4-alpine"
+                    data-source="Compose · konexforge-erp / db"
+                    data-state="running ♥ healthy · newer tag hint: 17.2-alpine"
+                    data-plan="Tag stays pinned to 16.4-alpine (current digest matches registry).||Newer same-shape tag available: 17.2-alpine (opt-in manually in compose.yaml).">
+                  <span>•</span><span class="tui-name">erp-db-1</span><span class="tui-ver">postgres:16.4-alpine</span><span class="tui-tag ok">✓ Current</span>
+                </li>
+                <li class="tui-item" data-dk-kind="standalone" data-dk-upd="false" data-dk-mode="current"
+                    data-title="mailpit · axllent/mailpit@sha256:4a3ef1..."
+                    data-source="Standalone · digest pinned"
+                    data-state="running · immutable digest pin"
+                    data-plan="Pinned by immutable sha256 digest — tag never moves automatically.">
+                  <span>•</span><span class="tui-name">mailpit</span><span class="tui-ver">mailpit@sha256:4a3ef1…</span><span class="tui-tag pin">= Pinned</span>
+                </li>
+                <li class="tui-item" data-dk-kind="standalone" data-dk-upd="false" data-dk-mode="blocked"
+                    data-title="scratch-runner · alpine:3.21"
+                    data-source="Standalone · safety guardrail active"
+                    data-state="blocked · --rm container (auto-removed on stop)"
+                    data-plan="Blocked automatically: container uses --rm (auto-removed on stop).||DeguEnv never guesses unsafe settings — recreate manually or remove --rm.">
+                  <span>•</span><span class="tui-name">scratch-runner</span><span class="tui-ver">alpine:3.21</span><span class="tui-tag blk">! Blocked</span>
+                </li>
+              </ul>
+            </div>
+
+            <div class="tui-box">
+              <div class="tui-box-head">
+                <span>▪ Container Inspector &amp; Safe Plan</span>
+                <span>[/] scroll · secrets masked</span>
+              </div>
+              <div class="tui-detail">
+                <dl class="tui-kv">
+                  <dt>Container</dt><dd id="dk-name">erp-api-1 · ghcr.io/konexforge/erp-api:main</dd>
+                  <dt>Method</dt><dd id="dk-source">Compose · konexforge-erp / api</dd>
+                  <dt>Status</dt><dd id="dk-state">running · ↑ newer digest sha256:999999999999</dd>
+                </dl>
+                <ul class="tui-plan-list" id="dk-plan">
+                  <li><b>$ </b>docker compose -p konexforge-erp -f compose.yaml pull api</li>
+                  <li><b>$ </b>docker compose -p konexforge-erp -f compose.yaml up -d --no-deps api</li>
+                </ul>
+                <div class="sim-box">
+                  <div class="sim-top">
+                    <span class="sim-stage" id="dk-sim-stage">Ready to simulate container update flow</span>
+                    <span id="dk-sim-pct">0%</span>
+                  </div>
+                  <div class="sim-track"><div class="sim-fill" id="dk-sim-fill"></div></div>
+                  <button type="button" class="sim-btn" id="dk-sim-btn">▶ Simulate Compose Pull &amp; Up</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="tui-dock">
+            <span><b>U</b> Update</span>
+            <span><b>N</b> Selected</span>
+            <span><b>A</b> Update all (confirm)</span>
+            <span><b>/</b> Search</span>
+            <span><b>V</b> Filter</span>
+            <span><b>[/]</b> Scroll details</span>
+            <span><b>C</b> Stop &amp; rollback</span>
+          </div>
+        </div>
+
+        <!-- Mode 3: CLI JSON -->
         <pre class="wb-code-panel" data-wb-panel="json" hidden><span class="tok-c"># Redacted machine-readable output for CI, scripts, and dashboards</span>
 <span class="tok-k">&gt;</span> deguenv --check --group "AI CLI" --json
 {
   <span class="tok-k">"tool"</span>: <span class="tok-s">"deguenv"</span>,
-  <span class="tok-k">"version"</span>: <span class="tok-s">"0.3.0"</span>,
+  <span class="tok-k">"version"</span>: <span class="tok-s">"0.3.1"</span>,
   <span class="tok-k">"platform"</span>: <span class="tok-s">"windows-x86_64"</span>,
   <span class="tok-k">"summary"</span>: { <span class="tok-k">"scanned"</span>: <span class="tok-n">14</span>, <span class="tok-k">"updatesAvailable"</span>: <span class="tok-n">3</span>, <span class="tok-k">"secretsRedacted"</span>: <span class="tok-ok">true</span> },
   <span class="tok-k">"items"</span>: [
@@ -334,10 +449,94 @@ Doctor result: 3 passed, 1 mismatch (exit code 1)</pre>
 
       <!-- Telemetry Ribbon -->
       <div class="telemetry" aria-label="Key capabilities">
+        <div class="tel-cell"><span class="tel-num">F5</span><span class="tel-label">Docker Containers · Compose &amp; Rollback</span></div>
         <div class="tel-cell"><span class="tel-num">14</span><span class="tel-label">AI CLIs &amp; Local LLM Runners</span></div>
         <div class="tel-cell"><span class="tel-num">13+</span><span class="tel-label">Core Runtimes &amp; C/C++ Toolchains</span></div>
         <div class="tel-cell"><span class="tel-num">5</span><span class="tel-label">Curated TUI Themes (+ Monochrome)</span></div>
-        <div class="tel-cell"><span class="tel-num">0</span><span class="tel-label">Node.js Runtime Dependencies</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= DEDICATED DOCKER CONTAINER SHOWCASE ================= -->
+  <section id="docker" class="band">
+    <div class="container">
+      <div class="sec-head">
+        <div>
+          <span class="sec-tag">01 // NEW IN v0.3 · DOCKER CONTAINERS (F5)</span>
+          <h2>Inspect registries and update Docker containers — safely, with automatic rollback.</h2>
+        </div>
+        <p>Press <kbd>F5</kbd> (or <kbd>C</kbd> from Tools) or run <code>deguenv --docker</code>. DeguEnv never changes your image tags: it checks whether a newer digest sits behind the exact tag your container already uses, previews every command with masked secrets, and restores the backup automatically if anything fails.</p>
+      </div>
+
+      <div class="docker-showcase">
+        <div class="docker-pillars">
+          <article class="docker-pillar">
+            <h3>Zero-Limit OCI Registry v2 Digest Checks</h3>
+            <p>Sends lightweight <code>HEAD</code> manifest checks across Docker Hub, GHCR, Quay, MCR, loopback, and private registries — never burning Docker Hub pull limits. Automatically falls back to <code>docker buildx imagetools</code> using your <code>docker login</code> credentials and OS TLS root store, and hints when a newer same-shape tag exists (e.g. <code>16.4-alpine → 17.2-alpine</code>).</p>
+          </article>
+          <article class="docker-pillar">
+            <h3>Compose-Native Service Updates</h3>
+            <p>Detects <code>com.docker.compose.*</code> labels automatically, verifies the project's compose files exist on disk, and runs <code>docker compose pull</code> + <code>up -d --no-deps</code> without disturbing sibling services.</p>
+          </article>
+          <article class="docker-pillar">
+            <h3>Standalone Recreate with Automatic Backup &amp; Rollback</h3>
+            <p>Reconstructs <code>docker create</code> from fresh <code>docker inspect</code> data — preserving ports, bind mounts, anonymous volumes, networks, aliases, static IPs, healthchecks, restart policies, resource limits, and user env overrides (skipping image defaults so the new image takes effect). Verifies container health and restores the renamed backup automatically on error or cancel.</p>
+          </article>
+          <article class="docker-pillar">
+            <h3>Strict Safety Guardrails &amp; Opt-Out Labels</h3>
+            <p>Refuses to guess unsafe configurations (<code>--rm</code>, Swarm, Kubernetes, unsupported storage/blkio flags), respects label <code>deguenv.update=false</code>, masks <code>--env</code> values in plan previews, and holds per-container cross-process locks.</p>
+          </article>
+        </div>
+
+        <div class="docker-tracks">
+          <div class="track-card">
+            <div class="track-head">
+              <h3>Docker Compose Path</h3>
+              <span class="badge-live">Project-aware</span>
+            </div>
+            <div class="track-flow">
+              <span class="tf-node">HEAD digest</span><span class="tf-arrow">→</span>
+              <span class="tf-node">Confirm plan</span><span class="tf-arrow">→</span>
+              <span class="tf-node">compose pull</span><span class="tf-arrow">→</span>
+              <span class="tf-node ok">up -d --no-deps ✓</span>
+            </div>
+          </div>
+
+          <div class="track-card highlight">
+            <div class="track-head">
+              <h3>Standalone Recreate + Auto-Rollback Path</h3>
+              <span class="badge-live">Zero-guess</span>
+            </div>
+            <div class="track-flow">
+              <span class="tf-node">docker pull</span><span class="tf-arrow">→</span>
+              <span class="tf-node">stop &amp; rename backup</span><span class="tf-arrow">→</span>
+              <span class="tf-node">create + connect</span><span class="tf-arrow">→</span>
+              <span class="tf-node ok">start &amp; verify health ✓</span><span class="tf-arrow">→</span>
+              <span class="tf-node">rm backup</span>
+            </div>
+            <div class="track-flow">
+              <span class="tf-node warn">On failure or C cancel</span><span class="tf-arrow">→</span>
+              <span class="tf-node warn">rm failed → rename backup back → restart old container</span>
+            </div>
+          </div>
+
+          <div class="docker-cli-box">
+            <div class="docker-cli-head">
+              <span>Headless Docker CLI &amp; CI Automation</span>
+              <button type="button" class="cmd-copy" data-copy-text="deguenv --docker-update all --plan">Copy</button>
+            </div>
+            <pre style="margin:0"><span class="tok-c"># Inspect all containers &amp; check OCI registries</span>
+<span class="tok-k">&gt;</span> deguenv --docker
+<span class="tok-k">&gt;</span> deguenv --docker --json
+
+<span class="tok-c"># Preview exact commands (secrets masked), then execute</span>
+<span class="tok-k">&gt;</span> deguenv --docker-update all --plan
+<span class="tok-k">&gt;</span> deguenv --docker-update nginx-proxy --yes --json
+
+<span class="tok-c"># Opt a container out via label</span>
+<span class="tok-s">--label deguenv.update=false</span></pre>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -347,7 +546,7 @@ Doctor result: 3 passed, 1 mismatch (exit code 1)</pre>
     <div class="container">
       <div class="sec-head">
         <div>
-          <span class="sec-tag">01 // ECOSYSTEM MATRIX</span>
+          <span class="sec-tag">02 // ECOSYSTEM MATRIX</span>
           <h2>Search every supported runtime, AI CLI, and package manager.</h2>
         </div>
         <p>Missing tools stay hidden automatically with zero scan overhead via O(1) <code>PATH</code> indexing. Filter below to inspect DeguEnv's native adapters.</p>
@@ -436,7 +635,7 @@ Doctor result: 3 passed, 1 mismatch (exit code 1)</pre>
     <div class="container">
       <div class="sec-head">
         <div>
-          <span class="sec-tag">02 // SYSTEMS ARCHITECTURE</span>
+          <span class="sec-tag">03 // SYSTEMS ARCHITECTURE</span>
           <h2>Engineered for the real edge cases that break updater scripts.</h2>
         </div>
         <p>Every subsystem is designed for reliability on daily-driver Windows and Linux machines — not just clean CI containers.</p>
@@ -478,16 +677,22 @@ Doctor result: 3 passed, 1 mismatch (exit code 1)</pre>
           </div>
         </article>
 
-        <article class="bento-card span-3">
+        <article class="bento-card span-2">
           <span class="bento-kicker">INSTANT SNAPSHOT STARTUP</span>
           <h3>Zero-wait TUI launch with streaming refresh</h3>
           <p>Renders <code>last-scan.json</code> on frame 1 while background workers re-probe in parallel, combining single-pass <code>PATH</code> indexing with direct filesystem inspection for global <code>npm</code> and Cargo binaries.</p>
         </article>
 
-        <article class="bento-card span-3">
+        <article class="bento-card span-2">
+          <span class="bento-kicker">DOCKER CONTAINER UPDATER (F5)</span>
+          <h3>Safe Compose &amp; standalone container updates with rollback</h3>
+          <p>Checks OCI Registry v2 digests without burning Docker Hub pull limits (with <code>docker buildx</code> fallback for private registries). Updates Compose services via project files, or recreates standalone containers from <code>docker inspect</code> with automatic backup-and-restore on failure.</p>
+        </article>
+
+        <article class="bento-card span-2">
           <span class="bento-kicker">DURABLE RECOVERY &amp; REDACTION</span>
           <h3>Locks, journals, rollback &amp; secret scrubbing</h3>
-          <p>Cross-process resource locks prevent concurrent corruption; interrupted runs recover from the journal (<code>R</code>); <code>MAJOR</code> bumps prompt before Update All (<code>A</code>); and tokens/passwords are stripped from all logs and JSON reports.</p>
+          <p>Cross-process resource locks prevent concurrent corruption across runtimes and Docker containers; interrupted runs recover from the journal (<code>R</code>); <code>MAJOR</code> bumps prompt before Update All (<code>A</code>); and tokens/passwords are stripped from all logs and JSON reports.</p>
         </article>
       </div>
     </div>
@@ -498,7 +703,7 @@ Doctor result: 3 passed, 1 mismatch (exit code 1)</pre>
     <div class="container">
       <div class="sec-head">
         <div>
-          <span class="sec-tag">03 // INSTALLATION</span>
+          <span class="sec-tag">04 // INSTALLATION</span>
           <h2>Standalone Rust binaries — pick your channel.</h2>
         </div>
         <p>Built for <strong>Windows x64</strong> and <strong>Linux x64 / ARM64</strong>. Install via <code>npm</code>/<code>npx</code> or download reproducible GitHub Release archives with <code>SHA256SUMS</code>.</p>
@@ -508,28 +713,28 @@ Doctor result: 3 passed, 1 mismatch (exit code 1)</pre>
         <article class="inst-card featured">
           <div class="inst-head">
             <h3>Windows x64 (.zip)</h3>
-            <span class="badge-live">v0.3.0 Available</span>
+            <span class="badge-live">v0.3.1 Available</span>
           </div>
           <p>Native MSVC executable with embedded icon, Task Scheduler integration, UAC elevation fallback, and Portable PHP management.</p>
-          <div class="code-snippet"><pre>&gt; Expand-Archive deguenv-v0.3.0-windows-x86_64.zip -DestinationPath .\deguenv
+          <div class="code-snippet"><pre>&gt; Expand-Archive deguenv-v0.3.1-windows-x86_64.zip -DestinationPath .\deguenv
 &gt; .\deguenv\deguenv.exe --demo</pre></div>
           <div class="inst-actions">
             <a class="btn btn-primary" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Download Windows .zip</a>
-            <button type="button" class="cmd-copy" data-copy-text="Expand-Archive deguenv-v0.3.0-windows-x86_64.zip -DestinationPath .\deguenv">Copy</button>
+            <button type="button" class="cmd-copy" data-copy-text="Expand-Archive deguenv-v0.3.1-windows-x86_64.zip -DestinationPath .\deguenv">Copy</button>
           </div>
         </article>
 
         <article class="inst-card featured">
           <div class="inst-head">
             <h3>Linux x64 (.tar.gz)</h3>
-            <span class="badge-live">v0.3.0 Available</span>
+            <span class="badge-live">v0.3.1 Available</span>
           </div>
           <p>Native x86_64 binary for Ubuntu, Debian, Fedora, Arch, and WSL with XDG-compliant config storage (<code>$XDG_DATA_HOME/deguenv</code>).</p>
-          <div class="code-snippet"><pre>$ tar -xzf deguenv-v0.3.0-linux-x86_64.tar.gz
+          <div class="code-snippet"><pre>$ tar -xzf deguenv-v0.3.1-linux-x86_64.tar.gz
 $ ./deguenv --check</pre></div>
           <div class="inst-actions">
             <a class="btn btn-primary" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Download Linux .tar.gz</a>
-            <button type="button" class="cmd-copy" data-copy-text="tar -xzf deguenv-v0.3.0-linux-x86_64.tar.gz && ./deguenv --check">Copy</button>
+            <button type="button" class="cmd-copy" data-copy-text="tar -xzf deguenv-v0.3.1-linux-x86_64.tar.gz && ./deguenv --check">Copy</button>
           </div>
         </article>
 
@@ -549,7 +754,7 @@ $ deguenv --demo --color always</pre></div>
         <article class="inst-card featured">
           <div class="inst-head">
             <h3>npm &amp; npx</h3>
-            <span class="badge-live">v0.3.0 Available</span>
+            <span class="badge-live">v0.3.1 Available</span>
           </div>
           <p>Zero-compile global install through <code>npm</code> or instant one-shot runs through <code>npx</code>. Automatically installs only your platform binary (Windows x64, Linux x64 / ARM64).</p>
           <div class="code-snippet"><pre>$ npm install -g deguenv
@@ -568,7 +773,7 @@ $ npx deguenv --demo</pre></div>
     <div class="container">
       <div class="sec-head">
         <div>
-          <span class="sec-tag">04 // KEYBOARD-FIRST TUI</span>
+          <span class="sec-tag">05 // KEYBOARD-FIRST TUI</span>
           <h2>Every action within a single keystroke.</h2>
         </div>
         <p>Full mouse support is included, while keyboard shortcuts keep power users moving across views, policies, and recovery flows.</p>
@@ -607,6 +812,17 @@ $ npx deguenv --demo</pre></div>
             <li><span>Repair / Rollback / Journal recover</span><span><kbd>E</kbd> <kbd>X</kbd> <kbd>R</kbd></span></li>
           </ul>
         </div>
+
+        <div class="key-group">
+          <h3>// Docker Tab (F5)</h3>
+          <ul class="key-list">
+            <li><span>Open Docker containers view</span><span><kbd>F5</kbd> / <kbd>C</kbd></span></li>
+            <li><span>Update focused / selected / all (with confirm)</span><span><kbd>U</kbd> <kbd>N</kbd> <kbd>A</kbd></span></li>
+            <li><span>Search containers / cycle status filter</span><span><kbd>/</kbd> <kbd>V</kbd></span></li>
+            <li><span>Scroll container Details &amp; update plan</span><span><kbd>[</kbd> / <kbd>]</kbd></span></li>
+            <li><span>Recheck registries / stop &amp; restore backup</span><span><kbd>R</kbd> <kbd>C</kbd></span></li>
+          </ul>
+        </div>
       </div>
     </div>
   </section>
@@ -616,7 +832,7 @@ $ npx deguenv --demo</pre></div>
     <div class="container">
       <div class="sec-head">
         <div>
-          <span class="sec-tag">05 // FAQ</span>
+          <span class="sec-tag">06 // FAQ</span>
           <h2>Common questions, direct answers.</h2>
         </div>
       </div>
@@ -651,6 +867,14 @@ $ npx deguenv --demo</pre></div>
           <div class="faq-body">Add a <code>.deguenv.json</code> file declaring required semver runtime ranges in your repo and run <code>deguenv --doctor</code> (or <code>--doctor --json</code>). Exits <code>0</code> when satisfied and <code>1</code> when missing or mismatched.</div>
         </details>
         <details class="faq-item">
+          <summary>How does DeguEnv update Docker containers safely?</summary>
+          <div class="faq-body">Press <kbd>F5</kbd> (or run <code>deguenv --docker</code>). DeguEnv checks OCI Registry v2 digests without changing your image tag or burning pull limits. Compose services run <code>docker compose pull</code> &amp; <code>up -d --no-deps</code>; standalone containers are renamed to a backup, recreated from fresh <code>docker inspect</code>, health-verified, and automatically rolled back if anything fails.</div>
+        </details>
+        <details class="faq-item">
+          <summary>Does DeguEnv work with private registries and opt-out containers?</summary>
+          <div class="faq-body">Yes. Authenticated and corporate-TLS registries automatically fall back to <code>docker buildx imagetools</code> using your <code>docker login</code> credentials and OS certificate store. Add <code>deguenv.update=false</code> to opt out any container; Swarm, Kubernetes, and <code>--rm</code> containers are protected automatically.</div>
+        </details>
+        <details class="faq-item">
           <summary>Does DeguEnv support themes and Vietnamese?</summary>
           <div class="faq-body">Yes — 5 curated themes (Obsidian, Light, Midnight, Forest, Warm Dark) switchable with <kbd>Ctrl+T</kbd>, Monochrome mode (<code>--color never</code>), and complete English &amp; Vietnamese localization.</div>
         </details>
@@ -665,10 +889,10 @@ $ npx deguenv --demo</pre></div>
         <img class="closing-mascot" src="/assets/mascot-128.png" width="96" height="96" alt="DeguEnv mascot">
         <div class="closing-copy">
           <h2>Ready to unify your dev environment?</h2>
-          <p>Download DeguEnv v0.3.0 for Windows x64 or Linux x64, or launch <code>deguenv --demo</code> first to explore every screen safely without touching a single package.</p>
+          <p>Download DeguEnv v0.3.1 for Windows x64 or Linux x64, or launch <code>deguenv --demo</code> first to explore every screen safely without touching a single package.</p>
         </div>
         <div class="closing-btns">
-          <a class="btn btn-primary" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Download v0.3.0</a>
+          <a class="btn btn-primary" href="https://github.com/cmm-cmm/DeguEnv/releases/latest">Download v0.3.1</a>
           <a class="btn btn-outline" href="https://github.com/cmm-cmm/DeguEnv">Star on GitHub</a>
         </div>
       </div>
@@ -679,7 +903,7 @@ $ npx deguenv --demo</pre></div>
 <footer class="site-footer">
   <div class="container">
     <div class="footer-row">
-      <div><strong>DeguEnv v0.3.0</strong> · MIT License · Built by <a href="https://konexforge.com/">KonexForge</a></div>
+      <div><strong>DeguEnv v0.3.1</strong> · MIT License · Built by <a href="https://konexforge.com/">KonexForge</a></div>
       <nav class="footer-links" aria-label="Footer">
         <a href="https://github.com/cmm-cmm/DeguEnv">GitHub</a>
         <a href="https://www.npmjs.com/package/deguenv">npm</a>
