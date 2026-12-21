@@ -86,7 +86,7 @@
       "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
       "screenshot": "https://deguenv.konexforge.com/assets/og-image.png",
       "featureList": [
-        "Docker Container Updater (F5 & --docker): checks OCI Registry v2 digests across Docker Hub, GHCR, Quay, MCR, and private registries (with docker buildx fallback), updates Compose services via project files, or recreates standalone containers from docker inspect with automatic healthcheck verification and backup rollback",
+        "Docker Container Updater (--docker & TUI): checks OCI Registry v2 digests across Docker Hub, GHCR, Quay, MCR, and private registries (with docker buildx fallback), updates Compose services via project files, or recreates standalone containers from docker inspect with automatic healthcheck verification and backup rollback",
         "Fast single-pass PATH indexing, direct filesystem discovery for npm, Cargo, and .NET global tools, and instant snapshot startup",
         "14 AI coding CLIs and local LLM runners: Claude Code, Codex CLI, GitHub Copilot, Antigravity CLI, Herdr, Gemini CLI, Qwen Code, OpenCode, Cline CLI, Amp CLI, Goose, Aider, Kiro CLI, Ollama",
         "Core runtimes and toolchains: Rust (rustup), Node.js, Python (pymanager/uv/WinGet), Go, C/C++ (GCC/MSYS2, Clang/LLVM, CMake), Java JDK, .NET SDK, Windows Portable PHP, Composer, Bun, Deno, Flutter, Ruby, Zig",
@@ -137,7 +137,7 @@
         { "@type": "Question", "name": "What is Project Environment Doctor (deguenv --doctor)?",
           "acceptedAnswer": { "@type": "Answer", "text": "Place a .deguenv.json manifest specifying semver runtime requirements in your project root and run deguenv --doctor (or --doctor --json) to validate your local toolchain in CI or onboarding. It exits 0 when satisfied and 1 when missing or out of range." } },
         { "@type": "Question", "name": "How does DeguEnv update Docker containers safely?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Open the F5 Docker tab (or run deguenv --docker). DeguEnv checks each container's OCI Registry v2 digest without changing its tag or burning Docker Hub pull limits. Compose services run docker compose pull and up -d --no-deps with their project files; standalone containers are stopped, renamed to a backup, recreated from docker inspect with identical ports, volumes, networks, and env overrides, verified healthy, and automatically rolled back if anything fails." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "Open the Docker tab in the TUI (or run deguenv --docker). DeguEnv checks each container's OCI Registry v2 digest without changing its tag or burning Docker Hub pull limits. Compose services run docker compose pull and up -d --no-deps with their project files; standalone containers are stopped, renamed to a backup, recreated from docker inspect with identical ports, volumes, networks, and env overrides, verified healthy, and automatically rolled back if anything fails." } },
         { "@type": "Question", "name": "Does DeguEnv support private Docker registries and opt-out labels?",
           "acceptedAnswer": { "@type": "Answer", "text": "Yes. When an anonymous Registry v2 check requires authentication or a corporate root certificate, DeguEnv falls back to docker buildx imagetools using your docker login credentials and OS certificate store. Add label deguenv.update=false to opt any container out; Swarm, Kubernetes, and --rm containers are automatically protected." } },
         { "@type": "Question", "name": "Does DeguEnv support themes and multiple languages?",
@@ -160,7 +160,7 @@
     </a>
     <nav class="dock-nav" aria-label="Primary">
       <a href="#workbench">Workbench</a>
-      <a href="#docker">Docker F5</a>
+      <a href="#docker">Docker</a>
       <a href="#ecosystems">Ecosystems</a>
       <a href="#architecture">Engine</a>
       <a href="#install">Install</a>
@@ -184,7 +184,7 @@
     <div class="container">
       <div class="hero-beacon">
         <span class="pulse-dot" aria-hidden="true"></span>
-        <span>v0.3.1 LIVE · New Docker Tab (F5) · Windows x64 &amp; Linux x64 / ARM64</span>
+        <span>v0.3.1 LIVE · Docker Containers · Windows x64 &amp; Linux x64 / ARM64</span>
       </div>
       <h1>One tool. Every runtime &amp; container.<br><em>Always up to date.</em></h1>
       <p class="hero-sub">A fast, zero-dependency Rust control plane for discovering, diagnosing, and safely updating local runtimes, <strong>Docker containers</strong> (Compose &amp; standalone with auto-rollback), 14 AI coding CLIs, C/C++ toolchains, and global packages — interactively in your terminal or headlessly in JSON.</p>
@@ -217,7 +217,7 @@
           <span class="wb-ident">&gt;_ deguenv · control-plane</span>
           <div class="wb-modes" role="tablist" aria-label="Console view">
             <button type="button" class="wb-mode" role="tab" aria-selected="true" data-wb-mode="tui">Interactive TUI</button>
-            <button type="button" class="wb-mode" role="tab" aria-selected="false" data-wb-mode="docker">Docker (F5)</button>
+            <button type="button" class="wb-mode" role="tab" aria-selected="false" data-wb-mode="docker">Docker</button>
             <button type="button" class="wb-mode" role="tab" aria-selected="false" data-wb-mode="json">CLI --json</button>
             <button type="button" class="wb-mode" role="tab" aria-selected="false" data-wb-mode="doctor">--doctor</button>
           </div>
@@ -449,7 +449,7 @@ Doctor result: 3 passed, 1 mismatch (exit code 1)</pre>
 
       <!-- Telemetry Ribbon -->
       <div class="telemetry" aria-label="Key capabilities">
-        <div class="tel-cell"><span class="tel-num">F5</span><span class="tel-label">Docker Containers · Compose &amp; Rollback</span></div>
+        <div class="tel-cell"><span class="tel-num">OCI v2</span><span class="tel-label">Docker Containers · Compose &amp; Rollback</span></div>
         <div class="tel-cell"><span class="tel-num">14</span><span class="tel-label">AI CLIs &amp; Local LLM Runners</span></div>
         <div class="tel-cell"><span class="tel-num">13+</span><span class="tel-label">Core Runtimes &amp; C/C++ Toolchains</span></div>
         <div class="tel-cell"><span class="tel-num">5</span><span class="tel-label">Curated TUI Themes (+ Monochrome)</span></div>
@@ -462,10 +462,10 @@ Doctor result: 3 passed, 1 mismatch (exit code 1)</pre>
     <div class="container">
       <div class="sec-head">
         <div>
-          <span class="sec-tag">01 // NEW IN v0.3 · DOCKER CONTAINERS (F5)</span>
+          <span class="sec-tag">01 // DOCKER CONTAINERS</span>
           <h2>Inspect registries and update Docker containers — safely, with automatic rollback.</h2>
         </div>
-        <p>Press <kbd>F5</kbd> (or <kbd>C</kbd> from Tools) or run <code>deguenv --docker</code>. DeguEnv never changes your image tags: it checks whether a newer digest sits behind the exact tag your container already uses, previews every command with masked secrets, and restores the backup automatically if anything fails.</p>
+        <p>Open the Docker tab in the TUI or run <code>deguenv --docker</code>. DeguEnv never changes your image tags: it checks whether a newer digest sits behind the exact tag your container already uses, previews every command with masked secrets, and restores the backup automatically if anything fails.</p>
       </div>
 
       <div class="docker-showcase">
@@ -684,7 +684,7 @@ Doctor result: 3 passed, 1 mismatch (exit code 1)</pre>
         </article>
 
         <article class="bento-card span-2">
-          <span class="bento-kicker">DOCKER CONTAINER UPDATER (F5)</span>
+          <span class="bento-kicker">DOCKER CONTAINER UPDATER</span>
           <h3>Safe Compose &amp; standalone container updates with rollback</h3>
           <p>Checks OCI Registry v2 digests without burning Docker Hub pull limits (with <code>docker buildx</code> fallback for private registries). Updates Compose services via project files, or recreates standalone containers from <code>docker inspect</code> with automatic backup-and-restore on failure.</p>
         </article>
@@ -814,7 +814,7 @@ $ npx deguenv --demo</pre></div>
         </div>
 
         <div class="key-group">
-          <h3>// Docker Tab (F5)</h3>
+          <h3>// Docker Containers</h3>
           <ul class="key-list">
             <li><span>Open Docker containers view</span><span><kbd>F5</kbd> / <kbd>C</kbd></span></li>
             <li><span>Update focused / selected / all (with confirm)</span><span><kbd>U</kbd> <kbd>N</kbd> <kbd>A</kbd></span></li>
@@ -868,7 +868,7 @@ $ npx deguenv --demo</pre></div>
         </details>
         <details class="faq-item">
           <summary>How does DeguEnv update Docker containers safely?</summary>
-          <div class="faq-body">Press <kbd>F5</kbd> (or run <code>deguenv --docker</code>). DeguEnv checks OCI Registry v2 digests without changing your image tag or burning pull limits. Compose services run <code>docker compose pull</code> &amp; <code>up -d --no-deps</code>; standalone containers are renamed to a backup, recreated from fresh <code>docker inspect</code>, health-verified, and automatically rolled back if anything fails.</div>
+          <div class="faq-body">Open the Docker tab in the TUI (or run <code>deguenv --docker</code>). DeguEnv checks OCI Registry v2 digests without changing your image tag or burning pull limits. Compose services run <code>docker compose pull</code> &amp; <code>up -d --no-deps</code>; standalone containers are renamed to a backup, recreated from fresh <code>docker inspect</code>, health-verified, and automatically rolled back if anything fails.</div>
         </details>
         <details class="faq-item">
           <summary>Does DeguEnv work with private registries and opt-out containers?</summary>
