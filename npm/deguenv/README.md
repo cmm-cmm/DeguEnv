@@ -9,6 +9,7 @@ npx deguenv --demo            # preview the interactive TUI safely
 npm install --global deguenv  # install the deguenv command globally
 deguenv --check               # scan installed tools and check updates
 deguenv --doctor              # verify project .deguenv.json constraints
+deguenv --self-update --yes   # update deguenv itself
 ```
 
 | Platform | Package |

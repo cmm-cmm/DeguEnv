@@ -996,7 +996,7 @@ fn run_self_update(app: &App, cancel: &AtomicBool) -> Result<u8> {
                 return;
             }
             println!(
-                "DeguEnv {} → {}  ({})",
+                "DeguEnv {} → {} · {}",
                 plan.current,
                 plan.latest,
                 install.channel.label(language)

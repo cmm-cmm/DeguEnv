@@ -287,16 +287,26 @@ impl Install {
                         .into(),
                 );
             }
-            Channel::Manual(_) => {
-                return Some(format!(
-                    "{} {}. {}",
-                    language.text("Bản này do", "This copy comes from"),
-                    self.channel.label(language),
-                    language.text(
-                        "Hãy cập nhật bằng lệnh dưới đây.",
-                        "Update it with the command below.",
-                    )
-                ));
+            Channel::Manual(Manual::Source) => {
+                return Some(
+                    language
+                        .text(
+                            "Bản này được build từ mã nguồn. Hãy lấy mã mới rồi build lại trong thư mục mã nguồn.",
+                            "This copy was built from source. Pull the new code and build it again in the source folder.",
+                        )
+                        .into(),
+                );
+            }
+            Channel::Manual(Manual::Volta | Manual::Mise) => {
+                let manager = self.channel.label(language);
+                return Some(match language {
+                    Language::Vi => {
+                        format!("Bản này do {manager} quản lý. Hãy cập nhật bằng lệnh dưới đây.")
+                    }
+                    Language::En => {
+                        format!("{manager} manages this copy. Update it with the command below.")
+                    }
+                });
             }
             Channel::Npm { prefix } => npm_modules(prefix),
             Channel::Release | Channel::Cargo { .. } => self.folder().to_path_buf(),

@@ -1535,13 +1535,7 @@ fn actions(frame: &mut Frame, area: Rect, ui: &mut Dashboard, visible: &[usize])
             .areas(status_rect);
         let mut line = vec![span(MUTED, format!(" {}", redact(&ui.status)))];
         if let Some(version) = ui.update.available() {
-            line.push(emph(
-                AMBER,
-                format!(
-                    "  ↑ DeguEnv {version} {}",
-                    language.text("(F6 để cập nhật)", "(F6 to update)")
-                ),
-            ));
+            line.push(emph(AMBER, format!("  ↑ DeguEnv {version} (F6)")));
         }
         frame.render_widget(
             Paragraph::new(Line::from(line)),
@@ -2361,7 +2355,7 @@ mod tests {
             }
         }
         ui.open_section(Section::Tools);
-        assert!(screen(&mut ui, 80, 24).contains(&format!("DeguEnv {next} (F6")));
+        assert!(screen(&mut ui, 80, 24).contains(&format!("DeguEnv {next} (F6)")));
 
         // Nothing runs before the dialog is accepted, by key or by mouse.
         press(&mut ui, KeyCode::F(6));
