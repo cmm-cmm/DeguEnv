@@ -8,7 +8,7 @@
 > Author: KonexForge (https://konexforge.com/)
 > License: MIT License (free and open source)
 > Platforms: Windows x64 and Linux x64 / ARM64 (glibc)
-> Current release: v0.3.1
+> Current release: v0.4.0
 
 ---
 
@@ -117,12 +117,14 @@ Run `deguenv --doctor` (or `deguenv --doctor --json` in CI) to verify installed 
 - `deguenv --diagnose <tool>` — Diagnose `PATH` shadowing, versions, and directory permissions
 - `deguenv --rollback <tool>` / `deguenv --fix all` / `deguenv --recover all`
 - `deguenv --docker` / `deguenv --docker-update <name|all> --yes` — Check containers for newer images and update them (rollback on failure)
+- `deguenv --self-update` / `deguenv --self-update --yes` — Check for a newer DeguEnv, then update it
 - `deguenv --configure-php auto` — Pin portable PHP on Windows
 - `deguenv --schedule check --at 09:00` — Configure Windows Task Scheduler
 
 ### TUI Keyboard Shortcuts
 - `F1`–`F6`: Switch main sections (`Tools`, `Jobs`, `History`, `Settings`, `Docker`, `About`)
 - Docker tab (`F5`, or `C` from Tools): `U` update focused container, `N` selected, `A` all with updates, `R` recheck registries, `C` stop (restores the container in progress)
+- About tab (`F6`): `U` update DeguEnv itself (asks first), `R` check for a new version
 - `↑`/`↓` or `J`/`K`: Navigate list · `Space`: Toggle selection · `Ctrl+A`: Select all eligible
 - `/`: Search · `V`: Cycle status filter · `O`: Sort (`Group`, `Status`, `Name`, `Source`, `Priority`)
 - `g`: Switch group · `Shift+G`: Save selection as new group · `Z`: Toggle full catalog
@@ -145,6 +147,9 @@ A: DeguEnv supports Windows x64 and Linux x64 or ARM64 with glibc.
 
 **Q: Can I install DeguEnv with npm or npx?**
 A: Use `npm install -g deguenv` to install it or `npx deguenv --demo` to try it. Both commands use the matching prebuilt binary for your platform.
+
+**Q: How do I update DeguEnv itself?**
+A: Open the About tab (`F6`) and press `U`, or run `deguenv --self-update --yes`. Version 0.3.1 and earlier need one manual update first, for example `npm install -g deguenv@latest`.
 
 **Q: How many TUI themes does DeguEnv have?**
 A: Five curated color themes (`Obsidian`, `Light`, `Midnight`, `Forest`, `Warm Dark`) plus Monochrome (`--color never`). Press `Ctrl+T` anytime or change it in Settings (`S`).

@@ -1,5 +1,5 @@
 use super::{
-    Metric, active_job, command_for, command_line, counts, log_entries, metrics, render_log,
+    Metric, about, active_job, command_for, command_line, counts, log_entries, metrics, render_log,
     spinner,
     theme::{
         AMBER, BORDER, DIM, GREEN, MUTED, PURPLE, RAISED, RED, SELECTED, TEAL, TEXT, bar, elapsed,
@@ -38,7 +38,16 @@ pub(super) fn draw_panel(
     .areas(area);
     let (label, context, options, help): (&str, Option<&str>, Vec<&str>, &str) = match panel {
         Panel::Settings | Panel::Docker => unreachable!("Settings and Docker have their own views"),
-        Panel::About => (Section::About.label(language), None, vec![], ""),
+        Panel::About => (
+            Section::About.label(language),
+            None,
+            vec![],
+            if ui.update.available().is_some() && ui.update.blocker.is_none() {
+                language.text("U cập nhật · R kiểm tra lại", "U update · R check again")
+            } else {
+                language.text("R kiểm tra bản mới", "R check for updates")
+            },
+        ),
         Panel::Info => {
             let mut opts = vec![
                 language.text("Tổng quan", "Overview"),
@@ -177,19 +186,7 @@ pub(super) fn draw_panel(
             frame,
             body,
             "DeguEnv",
-            vec![
-                Line::from(emph(
-                    TEXT,
-                    "DeguEnv — Universal Development Environment Manager",
-                )),
-                Line::from(span(MUTED, "One tool. Every runtime. Always up to date.")),
-                Line::default(),
-                Line::from(vec![
-                    span(TEXT, language.text("Sản phẩm của ", "A product by ")),
-                    emph(TEAL, env!("CARGO_PKG_AUTHORS")),
-                ]),
-                Line::from(span(TEAL, env!("CARGO_PKG_HOMEPAGE"))),
-            ],
+            about::lines(ui, body.height),
             ui.scroll,
         ),
         Panel::Info => info(frame, body, ui),
@@ -978,6 +975,9 @@ fn history_view(
                 "rollback" => "Rollback".to_owned(),
                 "fix" => language.text("Sửa cập nhật", "Repair").to_owned(),
                 "resume" => language.text("Tiếp tục", "Resume").to_owned(),
+                "self-update" => language
+                    .text("Cập nhật DeguEnv", "Update DeguEnv")
+                    .to_owned(),
                 _ => language.text("Cập nhật", "Updates").to_owned(),
             };
             if session.demo {
@@ -1221,6 +1221,16 @@ fn help_lines(language: Language) -> Vec<Line<'static>> {
                     ),
                 ),
             ][..],
+        ),
+        (
+            language.text("Giới thiệu (F6)", "About (F6)"),
+            &[(
+                "U · R",
+                language.text(
+                    "Cập nhật chính DeguEnv (hỏi xác nhận trước), hoặc kiểm tra bản mới",
+                    "Update DeguEnv itself (asks first), or check for a new version",
+                ),
+            )][..],
         ),
         (
             language.text("Điều hướng", "Navigation"),

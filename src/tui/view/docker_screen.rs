@@ -1,7 +1,7 @@
 //! The Docker tab: containers, the registry check, and safe updates.
 
 use super::{
-    spinner,
+    popup, spinner,
     theme::{
         ALTERNATE, AMBER, BORDER, DIM, GREEN, MUTED, PURPLE, RAISED, RED, SELECTED, SURFACE, TEAL,
         TEXT, bar, elapsed, emph, panel, span, strong, style,
@@ -16,9 +16,9 @@ use crate::{
 };
 use ratatui::{
     Frame,
-    layout::{Constraint, Flex, Layout, Rect},
+    layout::{Constraint, Layout, Rect},
     text::Line,
-    widgets::{Cell, Clear, Paragraph, Row, Table, Wrap},
+    widgets::{Cell, Paragraph, Row, Table, Wrap},
 };
 
 pub(super) fn draw(frame: &mut Frame, ui: &mut Dashboard, area: Rect) {
@@ -723,7 +723,6 @@ fn confirm(frame: &mut Frame, area: Rect, ui: &mut Dashboard, language: Language
     let targets = ui.docker.targets();
     let standalone = targets.iter().any(|c| c.method() == Method::Recreate);
     let compose = targets.iter().any(|c| c.method() == Method::Compose);
-    let width = area.width.saturating_sub(4).min(90);
     let mut lines: Vec<Line> = Vec::new();
     for container in targets.iter().take(8) {
         let target = match &container.check {
@@ -769,53 +768,12 @@ fn confirm(frame: &mut Frame, area: Rect, ui: &mut Dashboard, language: Language
             "Tags stay the same; each container is briefly down while it is recreated.",
         ),
     )));
-    let text_width = usize::from(width.saturating_sub(4)).max(1);
-    let text_height: usize = lines
-        .iter()
-        .map(|line| line.width().div_ceil(text_width).max(1))
-        .sum();
-    let text_height = text_height as u16 + u16::from(standalone && compose);
-    let height = (text_height + 4).min(area.height.saturating_sub(2));
-    let [popup] = Layout::horizontal([Constraint::Length(width)])
-        .flex(Flex::Center)
-        .areas(area);
-    let [popup] = Layout::vertical([Constraint::Length(height)])
-        .flex(Flex::Center)
-        .areas(popup);
-    frame.render_widget(Clear, popup);
-    let block = panel(
+    ui.hits.confirm = popup(
+        frame,
+        area,
         format!("{} {} container", t("Cập nhật", "Update"), targets.len()),
-        AMBER,
+        lines,
+        u16::from(standalone && compose),
+        language,
     );
-    let inner = block.inner(popup);
-    frame.render_widget(block, popup);
-    let [body, _, buttons] = Layout::vertical([
-        Constraint::Fill(1),
-        Constraint::Length(1),
-        Constraint::Length(1),
-    ])
-    .areas(inner);
-    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: true }), body);
-    let accept = format!(" Enter  {} ", t("Cập nhật", "Update"));
-    let cancel = format!(" Esc  {} ", t("Hủy", "Cancel"));
-    let accept_width = accept.chars().count() as u16;
-    let cancel_width = cancel.chars().count() as u16;
-    let accept_rect = Rect {
-        width: accept_width.min(buttons.width),
-        ..buttons
-    };
-    let cancel_rect = Rect {
-        x: buttons.x + accept_width + 2,
-        width: cancel_width.min(buttons.width.saturating_sub(accept_width + 2)),
-        ..buttons
-    };
-    frame.render_widget(
-        Paragraph::new(Line::from(emph(SURFACE, accept))).style(style(SURFACE).bg(AMBER)),
-        accept_rect,
-    );
-    frame.render_widget(
-        Paragraph::new(Line::from(emph(TEXT, cancel))).style(style(TEXT).bg(RAISED)),
-        cancel_rect,
-    );
-    ui.hits.docker_confirm = vec![(accept_rect, true), (cancel_rect, false)];
 }

@@ -1,4 +1,5 @@
 mod docker_tab;
+mod self_update;
 mod settings;
 mod view;
 
@@ -48,6 +49,7 @@ enum Message {
     Diagnose(String, Box<DiagnosticReport>),
     Recovered(Result<Vec<Transaction>>),
     Docker(docker_tab::DockerMessage),
+    SelfUpdate(self_update::SelfMessage),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
@@ -303,7 +305,7 @@ struct HitAreas {
     catalog: Rect,
     docker_rows: Rect,
     docker_details: Rect,
-    docker_confirm: Vec<(Rect, bool)>,
+    confirm: Vec<(Rect, bool)>,
 }
 
 struct Activity {
@@ -383,6 +385,7 @@ struct Dashboard {
     monochrome: bool,
     dirty: bool,
     docker: docker_tab::DockerTab,
+    update: self_update::SelfUpdate,
 }
 
 pub fn run(mut app: App, cancel: Arc<AtomicBool>) -> Result<()> {
@@ -410,10 +413,14 @@ pub fn run(mut app: App, cancel: Arc<AtomicBool>) -> Result<()> {
     )?;
     let mut terminal = Terminal::new(CrosstermBackend::new(output))?;
     dashboard.scan(dashboard.app.args.refresh);
+    if dashboard.app.config.check_self_update {
+        dashboard.self_check(false);
+    }
     let result = dashboard.event_loop(&mut terminal, &receiver);
     dashboard.cancel.store(true, Ordering::Relaxed);
     dashboard.diagnose_cancel.store(true, Ordering::Relaxed);
     dashboard.docker.shutdown();
+    dashboard.update.shutdown();
     drop(receiver);
     dashboard.join();
     result
@@ -508,6 +515,7 @@ impl Dashboard {
             monochrome,
             dirty: true,
             docker: docker_tab::DockerTab::default(),
+            update: self_update::SelfUpdate::default(),
         };
         if !ui.tools.is_empty() {
             ui.reset_cursor(None);
@@ -525,7 +533,11 @@ impl Dashboard {
     }
 
     fn busy(&self) -> bool {
-        self.scanning || self.task.is_some() || self.diagnosing || self.docker.busy()
+        self.scanning
+            || self.task.is_some()
+            || self.diagnosing
+            || self.docker.busy()
+            || self.update.busy()
     }
 
     fn run_duration(&self) -> Option<Duration> {
@@ -544,7 +556,11 @@ impl Dashboard {
                 self.message(message);
                 self.dirty = true;
             }
-            if self.exiting && self.task.is_none() && self.docker.run.is_none() {
+            if self.exiting
+                && self.task.is_none()
+                && self.docker.run.is_none()
+                && self.update.run.is_none()
+            {
                 return Ok(());
             }
             let tick_interval = if self.busy() {
@@ -682,6 +698,15 @@ impl Dashboard {
                 .text(
                     "Đang chạy tác vụ. Mở Tác vụ để theo dõi hàng đợi.",
                     "An operation is running. Open Jobs to follow the queue.",
+                )
+                .into();
+            return;
+        }
+        if self.update.run.is_some() {
+            self.status = self
+                .text(
+                    "DeguEnv đang tự cập nhật. Hãy đợi xong rồi cập nhật công cụ.",
+                    "DeguEnv is updating itself. Update tools once it finishes.",
                 )
                 .into();
             return;
@@ -846,6 +871,7 @@ impl Dashboard {
             Message::Log(log) => self.log_dir = Some(log.directory),
             Message::Progress(event) => self.progress(event),
             Message::Docker(message) => self.docker_message(message),
+            Message::SelfUpdate(message) => self.self_message(message),
             Message::Diagnose(id, report) => {
                 self.diagnosing = false;
                 if let Some(Panel::Diagnose {
@@ -1378,6 +1404,7 @@ impl Dashboard {
             self.exiting = true;
             self.stop();
             self.docker_stop();
+            self.self_stop();
         }
     }
 
@@ -1483,10 +1510,15 @@ impl Dashboard {
         if code == KeyCode::Char('c') && modifiers.contains(KeyModifiers::CONTROL) {
             self.stop();
             self.docker_stop();
+            self.self_stop();
             return Ok(());
         }
         if self.docker.confirm.is_some() {
             self.docker_confirm_key(code);
+            return Ok(());
+        }
+        if self.update.confirm {
+            self.self_confirm_key(code);
             return Ok(());
         }
         if self.settings_exit.is_some() {
@@ -1649,6 +1681,9 @@ impl Dashboard {
         }
         if matches!(self.panel, Some(Panel::Docker)) {
             self.docker_key(code, modifiers);
+            return Ok(());
+        }
+        if matches!(self.panel, Some(Panel::About)) && self.self_key(code) {
             return Ok(());
         }
         if self.panel.is_some() {
@@ -2013,19 +2048,24 @@ impl Dashboard {
 
     fn mouse(&mut self, mouse: MouseEvent) -> Result<()> {
         let position = Position::new(mouse.column, mouse.row);
-        if self.docker.confirm.is_some() {
+        if self.docker.confirm.is_some() || self.update.confirm {
             if mouse.kind == MouseEventKind::Down(MouseButton::Left)
                 && let Some((_, accept)) = self
                     .hits
-                    .docker_confirm
+                    .confirm
                     .iter()
                     .find(|(rect, _)| rect.contains(position))
             {
-                self.docker_confirm_key(if *accept {
+                let code = if *accept {
                     KeyCode::Enter
                 } else {
                     KeyCode::Esc
-                });
+                };
+                if self.update.confirm {
+                    self.self_confirm_key(code);
+                } else {
+                    self.docker_confirm_key(code);
+                }
             }
             return Ok(());
         }

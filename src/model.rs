@@ -236,6 +236,8 @@ pub struct Config {
     pub cache_ttl_seconds: u64,
     pub cache_fallback: bool,
     pub notify: bool,
+    /// Look for a newer DeguEnv when the TUI starts.
+    pub check_self_update: bool,
     pub logs: LogConfig,
     pub schedule: Schedule,
     pub php: Option<Php>,
@@ -323,6 +325,7 @@ impl Default for Config {
             cache_ttl_seconds: 900,
             cache_fallback: true,
             notify: false,
+            check_self_update: true,
             logs: LogConfig::default(),
             schedule: Schedule::default(),
             php: None,

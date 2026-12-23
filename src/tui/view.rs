@@ -1,3 +1,4 @@
+mod about;
 mod docker_screen;
 mod panels;
 mod settings_screen;
@@ -17,7 +18,7 @@ use crate::{
 };
 use ratatui::{
     Frame,
-    layout::{Constraint, Layout, Margin, Rect},
+    layout::{Constraint, Flex, Layout, Margin, Rect},
     style::{Color, Modifier, Style},
     text::Line,
     widgets::{Block, Cell, Clear, Paragraph, Row, Table, Wrap},
@@ -86,6 +87,9 @@ fn draw_layout(frame: &mut Frame, ui: &mut Dashboard) {
             docker_screen::draw(frame, ui, area);
         } else {
             (ui.hits.panel_scroll_max, ui.hits.tabs) = panels::draw_panel(frame, ui, panel, area);
+            if ui.update.confirm {
+                about::confirm(frame, area, ui);
+            }
         }
     } else {
         dashboard(frame, ui, area);
@@ -119,33 +123,34 @@ fn navigation(frame: &mut Frame, ui: &mut Dashboard, area: Rect) {
     .find(|(keys, gap, _)| needed(*keys, *gap) <= area.width)
     .unwrap_or((false, 0, false));
     let mut x = area.x;
+    let update = ui.update.available().is_some();
     for (idx, section) in Section::ALL.into_iter().enumerate() {
         let is_active = active == section;
+        // A new DeguEnv marks the About tab in place of its trailing space.
+        let marked = update && section == Section::About;
+        let end = if marked {
+            emph(AMBER, "↑")
+        } else {
+            span(DIM, " ")
+        };
         let name = section.label(language);
         let spans = if show_keys {
             let key = format!("F{} ", idx + 1);
             if is_active {
-                vec![
-                    emph(TEAL, " ▪ "),
-                    span(DIM, key),
-                    emph(TEXT, format!("{name} ")),
-                ]
+                vec![emph(TEAL, " ▪ "), span(DIM, key), emph(TEXT, name), end]
             } else {
-                vec![
-                    span(DIM, format!(" {key}")),
-                    span(MUTED, format!("{name} ")),
-                ]
+                vec![span(DIM, format!(" {key}")), span(MUTED, name), end]
             }
         } else if roomy {
             if is_active {
-                vec![emph(TEAL, " ▪ "), emph(TEXT, format!("{name} "))]
+                vec![emph(TEAL, " ▪ "), emph(TEXT, name), end]
             } else {
-                vec![span(MUTED, format!(" {name} "))]
+                vec![span(MUTED, format!(" {name}")), end]
             }
         } else if is_active {
             vec![emph(TEAL, name)]
         } else {
-            vec![span(MUTED, name)]
+            vec![span(if marked { AMBER } else { MUTED }, name)]
         };
         let text_len: usize = spans.iter().map(|s| s.content.chars().count()).sum();
         let width = (text_len as u16).min(area.right().saturating_sub(x));
@@ -239,6 +244,66 @@ fn navigation(frame: &mut Frame, ui: &mut Dashboard, area: Rect) {
             badge_rect,
         );
     }
+}
+
+/// Draws a confirmation dialog and returns its buttons: accept, then cancel.
+/// `spare` adds rows for text that wraps earlier than its width suggests.
+fn popup(
+    frame: &mut Frame,
+    area: Rect,
+    title: String,
+    lines: Vec<Line<'static>>,
+    spare: u16,
+    language: Language,
+) -> Vec<(Rect, bool)> {
+    let t = |vi, en| language.text(vi, en);
+    let width = area.width.saturating_sub(4).min(90);
+    let text_width = usize::from(width.saturating_sub(4)).max(1);
+    let text_height: usize = lines
+        .iter()
+        .map(|line| line.width().div_ceil(text_width).max(1))
+        .sum();
+    let text_height = text_height as u16 + spare;
+    let height = (text_height + 4).min(area.height.saturating_sub(2));
+    let [popup] = Layout::horizontal([Constraint::Length(width)])
+        .flex(Flex::Center)
+        .areas(area);
+    let [popup] = Layout::vertical([Constraint::Length(height)])
+        .flex(Flex::Center)
+        .areas(popup);
+    frame.render_widget(Clear, popup);
+    let block = panel(title, AMBER);
+    let inner = block.inner(popup);
+    frame.render_widget(block, popup);
+    let [body, _, buttons] = Layout::vertical([
+        Constraint::Fill(1),
+        Constraint::Length(1),
+        Constraint::Length(1),
+    ])
+    .areas(inner);
+    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: true }), body);
+    let accept = format!(" Enter  {} ", t("Cập nhật", "Update"));
+    let cancel = format!(" Esc  {} ", t("Hủy", "Cancel"));
+    let accept_width = accept.chars().count() as u16;
+    let cancel_width = cancel.chars().count() as u16;
+    let accept_rect = Rect {
+        width: accept_width.min(buttons.width),
+        ..buttons
+    };
+    let cancel_rect = Rect {
+        x: buttons.x + accept_width + 2,
+        width: cancel_width.min(buttons.width.saturating_sub(accept_width + 2)),
+        ..buttons
+    };
+    frame.render_widget(
+        Paragraph::new(Line::from(emph(SURFACE, accept))).style(style(SURFACE).bg(AMBER)),
+        accept_rect,
+    );
+    frame.render_widget(
+        Paragraph::new(Line::from(emph(TEXT, cancel))).style(style(TEXT).bg(RAISED)),
+        cancel_rect,
+    );
+    vec![(accept_rect, true), (cancel_rect, false)]
 }
 
 fn dashboard(frame: &mut Frame, ui: &mut Dashboard, area: Rect) {
@@ -1468,8 +1533,12 @@ fn actions(frame: &mut Frame, area: Rect, ui: &mut Dashboard, visible: &[usize])
     if let Some(status_rect) = status_area {
         let [notice, path] = Layout::horizontal([Constraint::Percentage(55), Constraint::Fill(1)])
             .areas(status_rect);
+        let mut line = vec![span(MUTED, format!(" {}", redact(&ui.status)))];
+        if let Some(version) = ui.update.available() {
+            line.push(emph(AMBER, format!("  ↑ DeguEnv {version} (F6)")));
+        }
         frame.render_widget(
-            Paragraph::new(Line::from(span(MUTED, format!(" {}", redact(&ui.status))))),
+            Paragraph::new(Line::from(line)),
             if area.width >= 108 {
                 notice
             } else {
@@ -2178,7 +2247,7 @@ mod tests {
         terminal.draw(|frame| draw(frame, &mut ui)).unwrap();
         let screen = terminal.backend().to_string();
         assert!(screen.contains("Cập nhật 1 container"), "{screen}");
-        assert_eq!(ui.hits.docker_confirm.len(), 2);
+        assert_eq!(ui.hits.confirm.len(), 2);
         // Clicking the top navigation bar while the confirm modal is open must
         // not switch sections or leave the modal stuck behind another tab.
         let tools_nav = ui
@@ -2237,5 +2306,94 @@ mod tests {
         );
         ui.key(KeyCode::Esc, KeyModifiers::NONE).unwrap();
         assert_eq!(ui.docker.visible().len(), ui.docker.containers.len());
+    }
+
+    #[test]
+    fn about_tab_offers_confirms_and_runs_an_update_of_deguenv() {
+        let dir = tempfile::tempdir().unwrap();
+        let args = Args::parse_from([
+            "deguenv",
+            "--demo",
+            "--data-dir",
+            dir.path().to_str().unwrap(),
+        ]);
+        let app = App::load(args).unwrap();
+        let (sender, receiver) = bounded(256);
+        let mut ui = Dashboard::new(app, Arc::new(AtomicBool::new(false)), sender);
+        let drain = |ui: &mut Dashboard| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            while ui.update.busy() && std::time::Instant::now() < deadline {
+                if let Ok(message) = receiver.recv_timeout(std::time::Duration::from_millis(50)) {
+                    ui.message(message);
+                }
+            }
+            assert!(!ui.update.busy(), "timed out");
+        };
+        let screen = |ui: &mut Dashboard, width, height| {
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            terminal.draw(|frame| draw(frame, ui)).unwrap();
+            terminal.backend().to_string()
+        };
+        let press = |ui: &mut Dashboard, code| ui.key(code, KeyModifiers::NONE).unwrap();
+
+        press(&mut ui, KeyCode::F(6));
+        assert!(screen(&mut ui, 80, 24).contains("nhấn R"));
+        // Without a newer version there is nothing to confirm.
+        press(&mut ui, KeyCode::Char('u'));
+        assert!(!ui.update.confirm);
+
+        press(&mut ui, KeyCode::Char('r'));
+        drain(&mut ui);
+        let next = ui.update.available().unwrap().to_owned();
+        for (width, height) in [(44, 16), (80, 24), (140, 42)] {
+            let about = screen(&mut ui, width, height);
+            assert!(about.contains(env!("CARGO_PKG_VERSION")), "{about}");
+            assert!(about.contains(&format!("{next}  ↑ Có bản mới")), "{about}");
+            assert_eq!(ui.hits.navigation.len(), Section::ALL.len());
+            if width >= 80 {
+                assert!(about.contains("F6 Giới thiệu↑"), "{about}");
+            }
+        }
+        ui.open_section(Section::Tools);
+        assert!(screen(&mut ui, 80, 24).contains(&format!("DeguEnv {next} (F6)")));
+
+        // Nothing runs before the dialog is accepted, by key or by mouse.
+        press(&mut ui, KeyCode::F(6));
+        press(&mut ui, KeyCode::Char('u'));
+        press(&mut ui, KeyCode::F(1));
+        assert!(ui.update.confirm && ui.section() == Section::About);
+        assert!(screen(&mut ui, 80, 24).contains("npm install --global"));
+        press(&mut ui, KeyCode::Esc);
+        assert!(!ui.update.confirm && ui.update.run.is_none());
+        press(&mut ui, KeyCode::Char('u'));
+        screen(&mut ui, 80, 24);
+        let (accept, _) = ui.hits.confirm[0];
+        ui.mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: accept.x,
+            row: accept.y,
+            modifiers: KeyModifiers::NONE,
+        })
+        .unwrap();
+        assert!(ui.update.run.is_some());
+        assert!(screen(&mut ui, 80, 24).contains("Đang cập nhật DeguEnv"));
+        // Tool updates wait, and quitting lets the update finish.
+        ui.start(Vec::new());
+        assert!(ui.status.contains("DeguEnv đang tự cập nhật"));
+        drain(&mut ui);
+        assert_eq!(ui.update.outcome, Some(Ok(next.clone())));
+        let about = screen(&mut ui, 80, 24);
+        assert!(about.contains(&format!("Đã cập nhật DeguEnv lên {next}")));
+        assert!(!about.contains("Giới thiệu↑"), "{about}");
+        let history = ui.app.store.history().unwrap();
+        assert_eq!(history[0].kind, "self-update");
+
+        // A copy DeguEnv does not own shows the command instead of a dialog.
+        ui.update.outcome = None;
+        ui.update.blocker = Some("Bản này do Volta quản lý.".into());
+        press(&mut ui, KeyCode::Char('u'));
+        assert!(!ui.update.confirm);
+        let about = screen(&mut ui, 100, 30);
+        assert!(about.contains("Bản này do Volta") && about.contains("npm install --global"));
     }
 }

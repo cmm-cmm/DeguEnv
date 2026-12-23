@@ -1,0 +1,1284 @@
+//! Checks for a newer DeguEnv and updates the running copy.
+//!
+//! How an update runs depends on how this copy was installed: package managers
+//! update their own packages, `cargo install` rebuilds the release tag, and a
+//! binary from GitHub Releases is replaced after its SHA-256 matches. Copies
+//! DeguEnv does not own (npx, a project dependency, a source checkout) only get
+//! the command to run.
+
+use crate::{
+    discovery,
+    model::{Command, Config, Language, cmd},
+    process::{self, redact, safe_args},
+    state::{Log, Outcome, Session, Store, Transaction, now},
+};
+use anyhow::{Context, Result, bail, ensure};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use std::{
+    env,
+    fs::{self, File},
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
+    thread,
+    time::{Duration, Instant},
+};
+
+pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
+const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
+const NPM_REGISTRY: &str = "https://registry.npmjs.org";
+/// The start-up check asks the network at most this often.
+const CHECK_TTL: Duration = Duration::from_secs(6 * 60 * 60);
+const DOWNLOAD_LIMIT: u64 = 128 * 1024 * 1024;
+const BINARY_LIMIT: u64 = 256 * 1024 * 1024;
+const ASIDE_PREFIX: &str = ".deguenv-old-";
+const BINARY: &str = if cfg!(windows) {
+    "deguenv.exe"
+} else {
+    "deguenv"
+};
+
+/// How this copy was installed, and so how it is updated.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Channel {
+    /// `npm install --global`, with the prefix that holds this copy.
+    Npm {
+        prefix: PathBuf,
+    },
+    Pnpm,
+    Bun,
+    Yarn,
+    /// `cargo install`, with the root that holds `bin/`.
+    Cargo {
+        root: PathBuf,
+    },
+    /// A binary from GitHub Releases.
+    Release,
+    Manual(Manual),
+}
+
+/// Copies DeguEnv explains how to update but never changes itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Manual {
+    /// Run once from a cache: the command that asks for the newest version.
+    Ephemeral(&'static str),
+    /// A dependency of a project: the command that adds a package.
+    Project(&'static str),
+    Volta,
+    Mise,
+    /// Built with `cargo build` in a checkout.
+    Source,
+    /// No release archive exists for this platform.
+    NoBuild,
+}
+
+impl Channel {
+    pub fn label(&self, language: Language) -> String {
+        match self {
+            Self::Npm { .. } => language.text("npm (toàn cục)", "npm (global)").into(),
+            Self::Pnpm => language.text("pnpm (toàn cục)", "pnpm (global)").into(),
+            Self::Bun => language.text("Bun (toàn cục)", "Bun (global)").into(),
+            Self::Yarn => language.text("Yarn (toàn cục)", "Yarn (global)").into(),
+            Self::Cargo { .. } => "cargo install".into(),
+            Self::Release => language
+                .text("Tải từ GitHub Releases", "GitHub Releases download")
+                .into(),
+            Self::Manual(Manual::Ephemeral(command)) => language
+                .text(
+                    &format!("Chạy tạm ({command})"),
+                    &format!("One-off run ({command})"),
+                )
+                .into(),
+            Self::Manual(Manual::Project(_)) => language
+                .text("Gói trong một dự án", "Project dependency")
+                .into(),
+            Self::Manual(Manual::Volta) => "Volta".into(),
+            Self::Manual(Manual::Mise) => "mise".into(),
+            Self::Manual(Manual::Source) => {
+                language.text("Tự build từ mã nguồn", "Source build").into()
+            }
+            Self::Manual(Manual::NoBuild) => language
+                .text("Nền tảng chưa có bản dựng sẵn", "No prebuilt binary")
+                .into(),
+        }
+    }
+
+    /// Stable name for JSON output and History.
+    pub fn id(&self) -> &'static str {
+        match self {
+            Self::Npm { .. } => "npm",
+            Self::Pnpm => "pnpm",
+            Self::Bun => "bun",
+            Self::Yarn => "yarn",
+            Self::Cargo { .. } => "cargo",
+            Self::Release => "github-release",
+            Self::Manual(_) => "manual",
+        }
+    }
+
+    /// npm copies follow the npm registry, which is published a little after
+    /// the GitHub Release; everything else follows GitHub.
+    fn uses_npm(&self) -> bool {
+        matches!(
+            self,
+            Self::Npm { .. }
+                | Self::Pnpm
+                | Self::Bun
+                | Self::Yarn
+                | Self::Manual(
+                    Manual::Ephemeral(_) | Manual::Project(_) | Manual::Volta | Manual::Mise
+                )
+        )
+    }
+
+    /// The commands an update to `version` runs, or the ones to run by hand.
+    fn commands(&self, version: &str) -> Vec<Command> {
+        let package = format!("deguenv@{version}");
+        match self {
+            Self::Npm { prefix } => vec![cmd(&[
+                "npm",
+                "install",
+                "--global",
+                "--prefix",
+                &prefix.to_string_lossy(),
+                "--prefer-online",
+                &package,
+            ])],
+            Self::Pnpm => vec![cmd(&["pnpm", "add", "--global", &package])],
+            Self::Bun => vec![cmd(&["bun", "add", "--global", &package])],
+            Self::Yarn => vec![cmd(&["yarn", "global", "add", &package])],
+            Self::Cargo { root } => vec![cmd(&[
+                "cargo",
+                "install",
+                "--locked",
+                "--git",
+                REPOSITORY,
+                "--tag",
+                &format!("v{version}"),
+                "--root",
+                &root.to_string_lossy(),
+                "deguenv",
+            ])],
+            Self::Release => Vec::new(),
+            Self::Manual(Manual::Ephemeral(command)) => {
+                vec![command.split(' ').map(str::to_owned).collect()]
+            }
+            Self::Manual(Manual::Project(command)) => vec![
+                command
+                    .split(' ')
+                    .map(str::to_owned)
+                    .chain([package])
+                    .collect(),
+            ],
+            Self::Manual(Manual::Volta) => vec![cmd(&["volta", "install", &package])],
+            Self::Manual(Manual::Mise) => vec![cmd(&["mise", "upgrade", "npm:deguenv"])],
+            Self::Manual(Manual::Source) => vec![
+                cmd(&["git", "pull"]),
+                cmd(&["cargo", "build", "--release", "--locked"]),
+            ],
+            Self::Manual(Manual::NoBuild) => vec![cmd(&[
+                "cargo",
+                "install",
+                "--locked",
+                "--git",
+                REPOSITORY,
+                "--tag",
+                &format!("v{version}"),
+            ])],
+        }
+    }
+}
+
+/// This running copy of DeguEnv.
+#[derive(Debug, Clone)]
+pub struct Install {
+    pub exe: PathBuf,
+    pub channel: Channel,
+}
+
+impl Install {
+    pub fn detect() -> Result<Self> {
+        let exe = env::current_exe().context("Không xác định được file DeguEnv đang chạy")?;
+        // Windows canonical paths start with `\\?\`, which package managers
+        // reject; Node already hands over the real path there.
+        let exe = if cfg!(windows) {
+            exe
+        } else {
+            fs::canonicalize(&exe).unwrap_or(exe)
+        };
+        Ok(Self {
+            channel: channel_of(&exe),
+            exe,
+        })
+    }
+
+    pub fn demo() -> Self {
+        let prefix = PathBuf::from(if cfg!(windows) {
+            r"C:\Users\demo\AppData\Roaming\npm"
+        } else {
+            "/home/demo/.local"
+        });
+        Self {
+            exe: prefix.join(BINARY),
+            channel: Channel::Npm { prefix },
+        }
+    }
+
+    /// What an update to `version` does, one line per step.
+    pub fn steps(&self, version: &str, language: Language) -> Vec<String> {
+        if self.channel == Channel::Release {
+            return vec![
+                format!(
+                    "{} {}",
+                    language.text("Tải", "Download"),
+                    asset_name(version).unwrap_or_default()
+                ),
+                language
+                    .text(
+                        "Đối chiếu SHA-256 với SHA256SUMS của bản phát hành",
+                        "Compare its SHA-256 with the release's SHA256SUMS",
+                    )
+                    .into(),
+                format!(
+                    "{} {}",
+                    language.text("Thay file", "Replace"),
+                    self.exe.display()
+                ),
+            ];
+        }
+        self.channel
+            .commands(version)
+            .iter()
+            .map(|command| format!("$ {}", display(command)))
+            .collect()
+    }
+
+    /// Why DeguEnv cannot run the update itself, if it cannot.
+    pub fn blocker(&self, language: Language) -> Option<String> {
+        let folder = match &self.channel {
+            Channel::Manual(Manual::Ephemeral(_)) => {
+                return Some(
+                    language
+                        .text(
+                            "Bản này chạy tạm từ cache. Lần sau hãy chạy lệnh dưới đây để lấy bản mới nhất.",
+                            "This copy runs from a cache. Next time, run the command below to get the newest version.",
+                        )
+                        .into(),
+                );
+            }
+            Channel::Manual(Manual::Project(_)) => {
+                return Some(
+                    language
+                        .text(
+                            "Bản này là gói của một dự án. Hãy chạy lệnh dưới đây trong thư mục dự án đó.",
+                            "This copy belongs to a project. Run the command below in that project's folder.",
+                        )
+                        .into(),
+                );
+            }
+            Channel::Manual(Manual::NoBuild) => {
+                return Some(
+                    language
+                        .text(
+                            "Chưa có bản dựng sẵn cho nền tảng này. Hãy build bản mới bằng lệnh dưới đây.",
+                            "There is no prebuilt binary for this platform. Build the new version with the command below.",
+                        )
+                        .into(),
+                );
+            }
+            Channel::Manual(Manual::Source) => {
+                return Some(
+                    language
+                        .text(
+                            "Bản này được build từ mã nguồn. Hãy lấy mã mới rồi build lại trong thư mục mã nguồn.",
+                            "This copy was built from source. Pull the new code and build it again in the source folder.",
+                        )
+                        .into(),
+                );
+            }
+            Channel::Manual(Manual::Volta | Manual::Mise) => {
+                let manager = self.channel.label(language);
+                return Some(match language {
+                    Language::Vi => {
+                        format!("Bản này do {manager} quản lý. Hãy cập nhật bằng lệnh dưới đây.")
+                    }
+                    Language::En => {
+                        format!("{manager} manages this copy. Update it with the command below.")
+                    }
+                });
+            }
+            Channel::Npm { prefix } => npm_modules(prefix),
+            Channel::Release | Channel::Cargo { .. } => self.folder().to_path_buf(),
+            Channel::Pnpm | Channel::Bun | Channel::Yarn => return None,
+        };
+        (!writable(&folder)).then(|| {
+            format!(
+                "{} {}. {}",
+                language.text("Không có quyền ghi vào", "No permission to write to"),
+                folder.display(),
+                if cfg!(windows) {
+                    language.text(
+                        "Hãy mở terminal bằng quyền Administrator rồi chạy deguenv --self-update --yes.",
+                        "Open a terminal as Administrator and run deguenv --self-update --yes.",
+                    )
+                } else {
+                    language.text(
+                        "Hãy chạy lại bằng sudo: sudo deguenv --self-update --yes.",
+                        "Run it again with sudo: sudo deguenv --self-update --yes.",
+                    )
+                }
+            )
+        })
+    }
+
+    fn folder(&self) -> &Path {
+        self.exe.parent().unwrap_or(Path::new("."))
+    }
+
+    /// Where a locked Windows executable waits until the next start. A package
+    /// manager replaces its own folder, so its copy waits above `node_modules`.
+    fn aside_folder(&self) -> PathBuf {
+        let mut folder = PathBuf::new();
+        for part in self.exe.components() {
+            if part.as_os_str().eq_ignore_ascii_case("node_modules") {
+                return folder;
+            }
+            folder.push(part);
+        }
+        self.folder().to_path_buf()
+    }
+
+    /// Removes executables an earlier Windows update had to leave behind.
+    pub fn clean(&self) {
+        if !cfg!(windows) {
+            return;
+        }
+        for entry in fs::read_dir(self.aside_folder())
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            if entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with(ASIDE_PREFIX)
+            {
+                // Still locked while that DeguEnv runs; a later start retries.
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+    }
+}
+
+fn npm_modules(prefix: &Path) -> PathBuf {
+    if cfg!(windows) {
+        prefix.join("node_modules")
+    } else {
+        prefix.join("lib").join("node_modules")
+    }
+}
+
+fn channel_of(exe: &Path) -> Channel {
+    let text = exe.to_string_lossy().replace('\\', "/");
+    if let Some(channel) = package_channel(&text, cfg!(windows)) {
+        return match channel {
+            // npm nests packages in a project too when told to.
+            Channel::Npm { prefix } if prefix.join("package.json").is_file() => {
+                Channel::Manual(Manual::Project("npm install"))
+            }
+            channel => channel,
+        };
+    }
+    if let Some(root) = exe.parent().and_then(Path::parent)
+        && discovery::cargo_installed(root, "deguenv")
+    {
+        return Channel::Cargo { root: root.into() };
+    }
+    let checkout = exe.ancestors().any(|folder| {
+        folder.file_name().is_some_and(|name| name == "target")
+            && folder
+                .parent()
+                .is_some_and(|root| root.join("Cargo.toml").is_file())
+    });
+    if checkout {
+        Channel::Manual(Manual::Source)
+    } else if asset_name(CURRENT).is_none() {
+        Channel::Manual(Manual::NoBuild)
+    } else {
+        Channel::Release
+    }
+}
+
+/// The channel of a binary inside `node_modules`, from its path with `/`.
+fn package_channel(path: &str, windows: bool) -> Option<Channel> {
+    let (_, package) = path.rsplit_once("/node_modules/")?;
+    if !package.starts_with("@cmm_cmm/deguenv-") {
+        return None;
+    }
+    let lower = path.to_lowercase();
+    let manual = |manual| Some(Channel::Manual(manual));
+    if lower.contains("/_npx/") {
+        return manual(Manual::Ephemeral("npx deguenv@latest"));
+    }
+    if lower.contains("/bunx-") {
+        return manual(Manual::Ephemeral("bunx deguenv@latest"));
+    }
+    if lower.contains("/pnpm/dlx/") {
+        return manual(Manual::Ephemeral("pnpm dlx deguenv@latest"));
+    }
+    if lower.contains("/.volta/") || lower.contains("/volta/tools/image/") {
+        return manual(Manual::Volta);
+    }
+    if lower.contains("/mise/installs/") {
+        return manual(Manual::Mise);
+    }
+    // pnpm 11 and later link global packages from the shared store.
+    if lower.contains("/links/@cmm_cmm/") {
+        return Some(Channel::Pnpm);
+    }
+    if lower.contains("/.pnpm/") {
+        return if lower.contains("/global/") {
+            Some(Channel::Pnpm)
+        } else {
+            manual(Manual::Project("pnpm add"))
+        };
+    }
+    if lower.contains("/install/global/node_modules/") {
+        return Some(Channel::Bun);
+    }
+    if lower.contains("/yarn/") && lower.contains("/global/node_modules/") {
+        return Some(Channel::Yarn);
+    }
+    // npm keeps a global package's dependencies inside the package itself.
+    if let Some((prefix, _)) = path.split_once("/node_modules/deguenv/node_modules/") {
+        let prefix = if windows {
+            Some(prefix)
+        } else {
+            prefix.strip_suffix("/lib")
+        };
+        if let Some(prefix) = prefix {
+            return Some(Channel::Npm {
+                prefix: if windows {
+                    prefix.replace('/', "\\").into()
+                } else {
+                    prefix.into()
+                },
+            });
+        }
+    }
+    manual(Manual::Project("npm install"))
+}
+
+/// The release archive for this platform, or `None` when there is none.
+fn asset_name(version: &str) -> Option<String> {
+    let platform = if cfg!(all(windows, target_arch = "x86_64")) {
+        "windows-x86_64.zip"
+    } else if cfg!(all(
+        target_os = "linux",
+        target_env = "gnu",
+        target_arch = "x86_64"
+    )) {
+        "linux-x86_64.tar.gz"
+    } else if cfg!(all(
+        target_os = "linux",
+        target_env = "gnu",
+        target_arch = "aarch64"
+    )) {
+        "linux-aarch64.tar.gz"
+    } else {
+        return None;
+    };
+    Some(format!("deguenv-v{version}-{platform}"))
+}
+
+pub fn display(command: &[String]) -> String {
+    safe_args(command)
+        .iter()
+        .map(|arg| {
+            if arg.contains(' ') {
+                format!("\"{arg}\"")
+            } else {
+                arg.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+pub fn release_url(version: &str) -> String {
+    format!("{REPOSITORY}/releases/tag/v{version}")
+}
+
+/// Whether `latest` is newer than this running version.
+pub fn newer(latest: &str) -> bool {
+    match (
+        semver::Version::parse(latest),
+        semver::Version::parse(CURRENT),
+    ) {
+        (Ok(latest), Ok(current)) => latest > current,
+        _ => false,
+    }
+}
+
+fn writable(folder: &Path) -> bool {
+    tempfile::Builder::new()
+        .prefix(".deguenv-probe-")
+        .tempfile_in(folder)
+        .is_ok()
+}
+
+/// Test builds may point at a local server; release builds never can.
+fn releases_base() -> String {
+    #[cfg(debug_assertions)]
+    if let Ok(base) = env::var("DEGUENV_TEST_RELEASES") {
+        return base;
+    }
+    format!("{REPOSITORY}/releases")
+}
+
+/// The registry npm is set to use, when it can be asked directly.
+fn npm_registry() -> String {
+    ["npm_config_registry", "NPM_CONFIG_REGISTRY"]
+        .iter()
+        .find_map(|name| env::var(name).ok())
+        .map(|url| url.trim_end_matches('/').to_owned())
+        .filter(|url| {
+            !url.contains('@')
+                && (url.starts_with("https://")
+                    || cfg!(debug_assertions) && url.starts_with("http://127.0.0.1:"))
+        })
+        .unwrap_or_else(|| NPM_REGISTRY.into())
+}
+
+#[derive(Debug, Clone)]
+pub struct Event {
+    pub step: &'static str,
+    pub text: String,
+    pub percent: Option<u16>,
+}
+
+pub struct Updater<'a> {
+    pub install: &'a Install,
+    pub config: &'a Config,
+    pub store: &'a Store,
+    pub language: Language,
+    pub cancel: &'a AtomicBool,
+    pub demo: bool,
+}
+
+impl Updater<'_> {
+    fn text<'t>(&self, vietnamese: &'t str, english: &'t str) -> &'t str {
+        self.language.text(vietnamese, english)
+    }
+
+    fn cancelled(&self) -> Result<()> {
+        ensure!(
+            !self.cancel.load(Ordering::Relaxed),
+            "{}",
+            self.text("Đã hủy", "Cancelled")
+        );
+        Ok(())
+    }
+
+    fn agent(&self, base: &str, timeout: Duration, redirects: u32) -> ureq::Agent {
+        ureq::Agent::config_builder()
+            .timeout_global(Some(timeout))
+            .timeout_connect(Some(Duration::from_secs(8)))
+            .max_redirects(redirects)
+            .https_only(!base.starts_with("http://127.0.0.1:"))
+            .user_agent(concat!("deguenv/", env!("CARGO_PKG_VERSION")))
+            .tls_config(process::tls())
+            .build()
+            .new_agent()
+    }
+
+    /// The newest published version. `live` skips the saved answer.
+    pub fn latest(&self, live: bool) -> Result<String> {
+        if self.demo {
+            thread::sleep(Duration::from_millis(400));
+            let mut next = semver::Version::parse(CURRENT)?;
+            next.minor += 1;
+            next.patch = 0;
+            return Ok(next.to_string());
+        }
+        let npm = self.install.channel.uses_npm();
+        let key = if npm {
+            "self-update:npm"
+        } else {
+            "self-update:github"
+        };
+        if !live
+            && self.config.cache_ttl_seconds > 0
+            && let Some((fetched_at, value)) = self.store.cache_json(key)
+            && (0..CHECK_TTL.as_secs() as i64)
+                .contains(&(chrono::Utc::now().timestamp() - fetched_at))
+            && let Some(version) = value.as_str()
+        {
+            return Ok(version.to_owned());
+        }
+        let version = if npm {
+            self.latest_on_npm()?
+        } else {
+            self.latest_on_github()?
+        };
+        self.store.save_cache_json(
+            key,
+            chrono::Utc::now().timestamp(),
+            &serde_json::Value::String(version.clone()),
+        );
+        Ok(version)
+    }
+
+    fn latest_on_npm(&self) -> Result<String> {
+        let registry = npm_registry();
+        let direct = (|| -> Result<String> {
+            let value: serde_json::Value = self
+                .agent(&registry, Duration::from_secs(15), 3)
+                .get(format!("{registry}/deguenv/latest"))
+                .header("Accept", "application/json")
+                .call()?
+                .body_mut()
+                .with_config()
+                .limit(1024 * 1024)
+                .read_json()?;
+            valid_version(value.get("version").and_then(serde_json::Value::as_str))
+        })();
+        // npm knows about private registries, sign-ins and proxies from .npmrc.
+        direct.or_else(|error| {
+            if process::find("npm").is_none() {
+                return Err(error);
+            }
+            let output = process::run(
+                &cmd(&["npm", "view", "deguenv", "dist-tags.latest", "--json"]),
+                Duration::from_secs(20),
+                self.cancel,
+                None,
+                |_, _| {},
+            )?;
+            valid_version(Some(output.checked()?.trim().trim_matches('"')))
+        })
+    }
+
+    /// `releases/latest` redirects to the newest stable tag, without the
+    /// request limits of the GitHub API.
+    fn latest_on_github(&self) -> Result<String> {
+        let base = releases_base();
+        let response = self
+            .agent(&base, Duration::from_secs(15), 0)
+            .get(format!("{base}/latest"))
+            .call()?;
+        let tag = response
+            .headers()
+            .get("Location")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|url| url.rsplit_once("/tag/v"))
+            .map(|(_, tag)| tag);
+        valid_version(tag)
+    }
+
+    /// Installs `version` over the running copy and records it in History.
+    pub fn run(&self, version: &str, log: &Log, report: &dyn Fn(Event)) -> Result<Session> {
+        let started_at = now();
+        let report = |event: Event| {
+            let event = Event {
+                text: redact(&event.text),
+                ..event
+            };
+            let _ = log.entry("deguenv", event.step, &event.text);
+            report(event);
+        };
+        let result = if self.demo {
+            self.simulate(version, &report)
+        } else {
+            self.install(version, &report)
+        };
+        let (status, error) = match &result {
+            Ok(()) => (Outcome::Updated, None),
+            Err(error) => (
+                if self.cancel.load(Ordering::Relaxed) {
+                    Outcome::Cancelled
+                } else {
+                    Outcome::Failed
+                },
+                Some(redact(&format!("{error:#}"))),
+            ),
+        };
+        if let Some(error) = &error {
+            let _ = log.entry("deguenv", "error", error);
+        }
+        let finished_at = Some(now());
+        let session = Session {
+            id: log.id.clone(),
+            kind: "self-update".into(),
+            started_at: started_at.clone(),
+            finished_at: finished_at.clone(),
+            status,
+            dry_run: false,
+            demo: self.demo,
+            log_dir: log.directory.to_string_lossy().into_owned(),
+            tools: vec![Transaction {
+                id: format!("{}-self", log.id),
+                tool_id: "deguenv".into(),
+                manager: self.install.channel.id().into(),
+                resource: "self-update".into(),
+                source: self.install.exe.to_string_lossy().into_owned(),
+                action: "update".into(),
+                before: CURRENT.into(),
+                target: Some(version.into()),
+                after: result.is_ok().then(|| version.to_owned()),
+                status,
+                step: if result.is_ok() { "done" } else { "failed" }.into(),
+                error,
+                started_at,
+                finished_at,
+                php: None,
+            }],
+        };
+        self.store.save(&session)?;
+        log.summary(&session)?;
+        Ok(session)
+    }
+
+    fn simulate(&self, version: &str, report: &dyn Fn(Event)) -> Result<()> {
+        for line in self.install.steps(version, self.language) {
+            self.cancelled()?;
+            say(report, "install", &line);
+            thread::sleep(Duration::from_millis(600));
+        }
+        say(
+            report,
+            "verify",
+            self.text("Xác minh phiên bản mô phỏng", "Simulated verification"),
+        );
+        thread::sleep(Duration::from_millis(400));
+        self.cancelled()
+    }
+
+    fn install(&self, version: &str, report: &dyn Fn(Event)) -> Result<()> {
+        valid_version(Some(version))?;
+        if let Some(blocker) = self.install.blocker(self.language) {
+            bail!("{blocker}");
+        }
+        let busy = self.text(
+            "Một phiên DeguEnv khác đang cập nhật. Hãy thử lại sau.",
+            "Another DeguEnv session is updating. Try again later.",
+        );
+        let _lock = self.store.lock("self-update")?.context(busy.to_owned())?;
+        // Tool updates through the same package manager hold this lock.
+        let _manager = match self.install.channel.id() {
+            id @ ("npm" | "pnpm" | "cargo") => Some(self.store.lock(id)?.context(busy.to_owned())?),
+            _ => None,
+        };
+        self.install.clean();
+        if self.install.channel == Channel::Release {
+            self.replace_binary(version, report)
+        } else {
+            self.run_manager(version, report)
+        }
+    }
+
+    fn run_manager(&self, version: &str, report: &dyn Fn(Event)) -> Result<()> {
+        static NEVER: AtomicBool = AtomicBool::new(false);
+        let cargo = matches!(self.install.channel, Channel::Cargo { .. });
+        if cargo {
+            say(
+                report,
+                "prepare",
+                self.text(
+                    "Cargo sẽ build lại từ mã nguồn, có thể mất vài phút.",
+                    "Cargo rebuilds from source, which can take a few minutes.",
+                ),
+            );
+        }
+        self.unlock_exe()?;
+        // An empty folder keeps a project's .npmrc or workspace out of it.
+        let folder = tempfile::tempdir()?;
+        for command in self.install.channel.commands(version) {
+            self.cancelled()?;
+            say(report, "install", &format!("$ {}", display(&command)));
+            let command = match discovery::windows_npm_cli(false) {
+                Some((node, cli)) if command[0] == "npm" => [
+                    node.to_string_lossy().into_owned(),
+                    cli.to_string_lossy().into_owned(),
+                ]
+                .into_iter()
+                .chain(command.into_iter().skip(1))
+                .collect(),
+                _ => command,
+            };
+            process::run(
+                &command,
+                Duration::from_secs(
+                    self.config
+                        .timeout_seconds
+                        .max(if cargo { 3600 } else { 60 }),
+                ),
+                // Stopping a package manager halfway can leave no DeguEnv at
+                // all; cargo only touches the binary once the build is done.
+                if cargo { self.cancel } else { &NEVER },
+                Some(folder.path()),
+                |_, line| {
+                    if !line.trim().is_empty() {
+                        say(report, "install", line);
+                    }
+                },
+            )?
+            .checked()?;
+        }
+        say(report, "verify", self.text("Xác minh", "Verifying"));
+        // pnpm puts every version in its own folder, so ask the command too.
+        process::invalidate_path_cache();
+        let mut found = self.reported(&self.install.exe);
+        if !matches!(&found, Ok(found) if found == version)
+            && let Some(launcher) = process::find("deguenv")
+        {
+            found = self.reported(&launcher);
+        }
+        let found = found?;
+        ensure!(
+            found == version,
+            "{} {found}.",
+            self.text(
+                "Lệnh cập nhật đã chạy xong nhưng DeguEnv vẫn báo phiên bản",
+                "The update command finished, but DeguEnv still reports version",
+            )
+        );
+        Ok(())
+    }
+
+    /// Windows locks a running executable, so a package manager cannot replace
+    /// its folder. Renaming the file is allowed: move it out and leave an
+    /// unlocked copy, so a failed update still leaves a working DeguEnv.
+    fn unlock_exe(&self) -> Result<()> {
+        if !cfg!(windows) {
+            return Ok(());
+        }
+        let exe = &self.install.exe;
+        let aside = self.aside();
+        fs::rename(exe, &aside)
+            .and_then(|()| {
+                fs::copy(&aside, exe).map(|_| ()).inspect_err(|_| {
+                    let _ = fs::rename(&aside, exe);
+                })
+            })
+            .with_context(|| {
+                format!(
+                    "{} {}",
+                    self.text("Không giải phóng được file", "Could not release"),
+                    exe.display()
+                )
+            })
+    }
+
+    fn aside(&self) -> PathBuf {
+        self.install.aside_folder().join(format!(
+            "{ASIDE_PREFIX}{}-{}.exe",
+            std::process::id(),
+            chrono::Utc::now().timestamp_millis()
+        ))
+    }
+
+    fn reported(&self, exe: &Path) -> Result<String> {
+        let output = process::run(
+            &cmd(&[&exe.to_string_lossy(), "--version"]),
+            Duration::from_secs(30),
+            &AtomicBool::new(false),
+            None,
+            |_, _| {},
+        )?;
+        let text = output.checked()?;
+        text.trim()
+            .strip_prefix("deguenv ")
+            .map(str::to_owned)
+            .with_context(|| {
+                format!(
+                    "{}: {}",
+                    self.text("Không đọc được phiên bản", "Could not read the version"),
+                    redact(text.trim())
+                )
+            })
+    }
+
+    fn replace_binary(&self, version: &str, report: &dyn Fn(Event)) -> Result<()> {
+        let exe = &self.install.exe;
+        let asset = asset_name(version).context("Không có bản dựng sẵn")?;
+        let base = format!("{}/download/v{version}", releases_base());
+        // Same folder, so the final rename stays on one disk.
+        let staging = tempfile::Builder::new()
+            .prefix(".deguenv-update-")
+            .tempdir_in(self.install.folder())?;
+
+        say(report, "download", &asset);
+        let sums = self
+            .agent(&base, Duration::from_secs(30), 5)
+            .get(format!("{base}/SHA256SUMS"))
+            .call()?
+            .body_mut()
+            .with_config()
+            .limit(64 * 1024)
+            .read_to_string()?;
+        let expected = checksum(&sums, &asset).with_context(|| {
+            format!(
+                "{} {asset}",
+                self.text("SHA256SUMS không có", "SHA256SUMS does not list")
+            )
+        })?;
+        let archive = staging.path().join("archive");
+        let actual = self.download(&base, &asset, &archive, report)?;
+        ensure!(
+            actual == expected,
+            "{}",
+            self.text(
+                "SHA-256 của gói tải về không khớp. DeguEnv giữ nguyên bản đang cài.",
+                "The download's SHA-256 does not match. DeguEnv kept the installed version.",
+            )
+        );
+        say(
+            report,
+            "verify-hash",
+            &format!("SHA-256 {} ✓", self.text("khớp", "matches")),
+        );
+        self.cancelled()?;
+
+        say(report, "extract", BINARY);
+        let fresh = staging.path().join(BINARY);
+        extract(&archive, &fresh)?;
+        fs::set_permissions(&fresh, fs::metadata(exe)?.permissions())?;
+        let found = self.reported(&fresh)?;
+        ensure!(
+            found == version,
+            "{} {found}, {} {version}",
+            self.text("Gói tải về chứa phiên bản", "The download contains version"),
+            self.text("cần", "expected")
+        );
+        self.cancelled()?;
+
+        say(report, "activate", &exe.display().to_string());
+        let aside = if cfg!(windows) {
+            self.aside()
+        } else {
+            staging.path().join("previous")
+        };
+        swap(&fresh, exe, &aside)?;
+        if let Err(error) = self.reported(exe).and_then(|found| {
+            ensure!(found == version, "{found} ≠ {version}");
+            Ok(())
+        }) {
+            rename(&aside, exe)?;
+            return Err(error).context(
+                self.text(
+                    "Bản mới không chạy được; đã khôi phục bản cũ",
+                    "The new version did not run; the old one was restored",
+                )
+                .to_owned(),
+            );
+        }
+        // On Windows the old file is this process; the next start removes it.
+        let _ = fs::remove_file(&aside);
+        say(report, "verify", &format!("deguenv {version} ✓"));
+        Ok(())
+    }
+
+    /// Saves the archive and returns its SHA-256.
+    fn download(
+        &self,
+        base: &str,
+        asset: &str,
+        path: &Path,
+        report: &dyn Fn(Event),
+    ) -> Result<String> {
+        let timeout = Duration::from_secs(self.config.timeout_seconds.max(60));
+        let mut response = self
+            .agent(base, timeout, 5)
+            .get(format!("{base}/{asset}"))
+            .call()?;
+        let total = response
+            .headers()
+            .get("Content-Length")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<u64>().ok());
+        let mut reader = response.body_mut().as_reader();
+        let mut file = File::create(path)?;
+        let mut digest = Sha256::new();
+        let mut buffer = [0; 64 * 1024];
+        let mut size = 0_u64;
+        let mut tick = Instant::now();
+        loop {
+            self.cancelled()?;
+            let read = reader.read(&mut buffer)?;
+            if read == 0 {
+                break;
+            }
+            size += read as u64;
+            ensure!(size <= DOWNLOAD_LIMIT, "{asset} > 128 MiB");
+            file.write_all(&buffer[..read])?;
+            digest.update(&buffer[..read]);
+            if tick.elapsed() >= Duration::from_millis(200) || total == Some(size) {
+                tick = Instant::now();
+                let mib = |bytes: u64| bytes as f64 / 1_048_576.0;
+                report(Event {
+                    step: "download",
+                    text: total.map_or_else(
+                        || format!("{:.1} MiB", mib(size)),
+                        |total| format!("{:.1} / {:.1} MiB", mib(size), mib(total)),
+                    ),
+                    percent: total
+                        .filter(|total| *total > 0)
+                        .map(|total| (100 * size / total).min(100) as u16),
+                });
+            }
+        }
+        file.sync_all()?;
+        Ok(format!("{:x}", digest.finalize()))
+    }
+}
+
+fn say(report: &dyn Fn(Event), step: &'static str, text: &str) {
+    report(Event {
+        step,
+        text: text.into(),
+        percent: None,
+    });
+}
+
+/// Only plain semantic versions reach a command line or a URL.
+fn valid_version(text: Option<&str>) -> Result<String> {
+    text.and_then(|text| semver::Version::parse(text).ok())
+        .map(|version| version.to_string())
+        .context("Nguồn phát hành không trả về phiên bản hợp lệ")
+}
+
+fn checksum(sums: &str, asset: &str) -> Option<String> {
+    sums.lines().find_map(|line| {
+        let (hash, name) = line.split_once(char::is_whitespace)?;
+        (name.trim_start().trim_start_matches('*') == asset
+            && hash.len() == 64
+            && hash.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .then(|| hash.to_ascii_lowercase())
+    })
+}
+
+/// Copies only the DeguEnv binary out of the archive; other entries and their
+/// paths are never written.
+fn extract(archive: &Path, target: &Path) -> Result<()> {
+    let is_binary = |path: &Path| path.strip_prefix(".").unwrap_or(path) == Path::new(BINARY);
+    let write = |reader: &mut dyn Read| -> Result<()> {
+        let mut output = File::create(target)?;
+        let size = io::copy(&mut reader.take(BINARY_LIMIT + 1), &mut output)?;
+        ensure!(
+            size > 0 && size <= BINARY_LIMIT,
+            "{BINARY}: {size} byte ngoài giới hạn"
+        );
+        output.sync_all()?;
+        Ok(())
+    };
+    let file = File::open(archive)?;
+    #[cfg(windows)]
+    {
+        let mut zip = zip::ZipArchive::new(file)?;
+        for index in 0..zip.len() {
+            let mut entry = zip.by_index(index)?;
+            if entry.is_file() && is_binary(Path::new(entry.name())) {
+                return write(&mut entry);
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(file));
+        for entry in tar.entries()? {
+            let mut entry = entry?;
+            if entry.header().entry_type().is_file() && is_binary(&entry.path()?) {
+                return write(&mut entry);
+            }
+        }
+    }
+    bail!("Gói phát hành không có {BINARY}")
+}
+
+/// Puts `fresh` in place of `exe` and keeps the old file at `aside`.
+fn swap(fresh: &Path, exe: &Path, aside: &Path) -> Result<()> {
+    if cfg!(windows) {
+        rename(exe, aside)?;
+        if let Err(error) = rename(fresh, exe) {
+            rename(aside, exe)?;
+            return Err(error);
+        }
+    } else {
+        // Renaming over the old file never leaves a moment without DeguEnv.
+        fs::copy(exe, aside)?;
+        rename(fresh, exe)?;
+    }
+    Ok(())
+}
+
+/// Antivirus scanners briefly lock a new executable on Windows.
+fn rename(from: &Path, to: &Path) -> Result<()> {
+    let mut attempts = 0;
+    loop {
+        match fs::rename(from, to) {
+            Ok(()) => return Ok(()),
+            Err(_) if cfg!(windows) && attempts < 15 => {
+                attempts += 1;
+                thread::sleep(Duration::from_millis(200));
+            }
+            Err(error) => {
+                return Err(error)
+                    .with_context(|| format!("{} → {}", from.display(), to.display()));
+            }
+        }
+    }
+}
+
+/// `--self-update` without `--yes`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Plan {
+    pub current: &'static str,
+    pub latest: String,
+    pub update_available: bool,
+    pub channel: &'static str,
+    pub executable: PathBuf,
+    /// DeguEnv can run the update itself.
+    pub automatic: bool,
+    pub blocker: Option<String>,
+    pub steps: Vec<String>,
+    pub release_notes: String,
+}
+
+impl Plan {
+    pub fn new(install: &Install, latest: String, language: Language) -> Self {
+        let update_available = newer(&latest);
+        let blocker = update_available
+            .then(|| install.blocker(language))
+            .flatten();
+        Self {
+            current: CURRENT,
+            update_available,
+            channel: install.channel.id(),
+            executable: install.exe.clone(),
+            automatic: update_available && blocker.is_none(),
+            blocker,
+            steps: if update_available {
+                install.steps(&latest, language)
+            } else {
+                Vec::new()
+            },
+            release_notes: release_url(&latest),
+            latest,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn package_paths_map_to_the_manager_that_installed_them() {
+        let unix = |path: &str| package_channel(path, false);
+        let npm = |prefix: &str| {
+            Some(Channel::Npm {
+                prefix: prefix.into(),
+            })
+        };
+        let bin = "@cmm_cmm/deguenv-linux-x64/bin/deguenv";
+        assert_eq!(
+            unix(&format!(
+                "/home/min/.nvm/versions/node/v24.1.0/lib/node_modules/deguenv/node_modules/{bin}"
+            )),
+            npm("/home/min/.nvm/versions/node/v24.1.0")
+        );
+        assert_eq!(
+            package_channel(
+                "C:/Users/Min Pham/AppData/Roaming/npm/node_modules/deguenv/node_modules/@cmm_cmm/deguenv-win32-x64/bin/deguenv.exe",
+                true
+            ),
+            npm(r"C:\Users\Min Pham\AppData\Roaming\npm")
+        );
+        for (path, channel) in [
+            (
+                "/home/min/.local/share/pnpm/global/5/.pnpm/@cmm_cmm+deguenv-linux-x64@0.3.0/node_modules/",
+                Channel::Pnpm,
+            ),
+            (
+                "/home/min/.local/share/pnpm/store/v11/links/@cmm_cmm/deguenv-linux-x64/0.3.0/abc/node_modules/",
+                Channel::Pnpm,
+            ),
+            ("/home/min/.bun/install/global/node_modules/", Channel::Bun),
+            ("/home/min/.config/yarn/global/node_modules/", Channel::Yarn),
+            (
+                "C:/Users/min/AppData/Local/Yarn/Data/global/node_modules/",
+                Channel::Yarn,
+            ),
+            (
+                "/home/min/.npm/_npx/1a2b/node_modules/",
+                Channel::Manual(Manual::Ephemeral("npx deguenv@latest")),
+            ),
+            (
+                "/tmp/bunx-1000-deguenv@latest/node_modules/",
+                Channel::Manual(Manual::Ephemeral("bunx deguenv@latest")),
+            ),
+            (
+                "/home/min/.cache/pnpm/dlx/1/2/node_modules/.pnpm/x/node_modules/",
+                Channel::Manual(Manual::Ephemeral("pnpm dlx deguenv@latest")),
+            ),
+            (
+                "/home/min/.volta/tools/image/packages/deguenv/lib/node_modules/deguenv/node_modules/",
+                Channel::Manual(Manual::Volta),
+            ),
+            (
+                "/home/min/.local/share/mise/installs/npm-deguenv/0.3.0/lib/node_modules/deguenv/node_modules/",
+                Channel::Manual(Manual::Mise),
+            ),
+            (
+                "/work/app/node_modules/",
+                Channel::Manual(Manual::Project("npm install")),
+            ),
+            (
+                "/work/app/node_modules/.pnpm/x/node_modules/",
+                Channel::Manual(Manual::Project("pnpm add")),
+            ),
+        ] {
+            assert_eq!(unix(&format!("{path}{bin}")), Some(channel), "{path}");
+        }
+        assert_eq!(unix("/usr/local/bin/deguenv"), None);
+        assert_eq!(unix("/work/node_modules/other/bin/deguenv"), None);
+    }
+
+    #[test]
+    fn versions_and_checksums_reject_unexpected_text() {
+        assert!(newer("999.0.0") && !newer(CURRENT) && !newer("0.0.1"));
+        assert!(!newer("999.0.0; rm -rf"));
+        assert_eq!(valid_version(Some("1.2.3")).unwrap(), "1.2.3");
+        for bad in [None, Some(""), Some("latest"), Some("1.2.3 --force")] {
+            assert!(valid_version(bad).is_err());
+        }
+        let hash = "a".repeat(64);
+        let sums = format!(
+            "{}  other.zip\n{hash} *deguenv.zip\nshort  bad.zip\n",
+            "b".repeat(64)
+        );
+        assert_eq!(checksum(&sums, "deguenv.zip"), Some(hash));
+        assert_eq!(checksum(&sums, "bad.zip"), None);
+        assert_eq!(checksum(&sums, "zip"), None);
+    }
+
+    #[test]
+    fn a_locked_copy_waits_outside_the_package_folder() {
+        let install = |exe: &str| Install {
+            exe: exe.into(),
+            channel: Channel::Bun,
+        };
+        assert_eq!(
+            install("/opt/npm/lib/node_modules/deguenv/node_modules/@cmm_cmm/x/bin/deguenv")
+                .aside_folder(),
+            Path::new("/opt/npm/lib")
+        );
+        assert_eq!(
+            install("/opt/tools/deguenv").aside_folder(),
+            Path::new("/opt/tools")
+        );
+    }
+}

@@ -35,6 +35,7 @@ DeguEnv is built by [KonexForge](https://konexforge.com/).
 - **Visual, responsive TUI**: Bilingual interface (English & Vietnamese), **5 curated themes** (`Obsidian`, `Light`, `Midnight`, `Forest`, `Warm Dark`) with quick-cycling (`Ctrl+T`) plus Monochrome (`--color never`), compact 1-cell monospace indicators, persistent UI preferences, animated live scan and sub-stage progress tracking (`Downloading -> Verifying -> Installing -> Verify`), KPI metric cards, interactive plan preview with per-item toggles (`P`), `MAJOR` safety confirmation modal on Update All (`A`), inline per-tool policy editing in Tool Details, save-selection-as-group (`Shift+G`), live `PATH`/permission diagnostics (`Y`), interactive session history drill-down (`H`), and live worker scaling (`+/-`).
 - **Safe & recoverable updates**: Cross-process resource locking, durable transaction journals, distinct `UpdateFailed` status for accurate retry (`T`), automatic secret redaction (tokens, passwords, URL credentials, `npm_*` tokens), version pinning & rollback (`npm`, `pnpm`, `Cargo`, `.NET`, `Deno`, `PHP portable`, `customTools`), and guided/automated failure repair (`--fix`).
 - **Docker container updates**: The `F5` Docker tab lists every container, asks each image's registry whether the tag now points to a newer image (anonymous Registry v2 lookups with a `docker buildx imagetools` fallback for private registries), hints at newer tags with the same shape (`16.2-alpine` → `17.1-alpine`), and updates on your confirmation. Compose services run `docker compose pull` + `up -d --no-deps`; standalone containers are recreated with the same ports, volumes, networks, environment, limits and restart policy, and the old container is put back automatically if the new one fails to start or becomes unhealthy.
+- **Updates itself**: the About tab (`F6`) shows whether a newer DeguEnv exists and updates it on your confirmation, through the package manager that installed it or, for a downloaded binary, with a SHA-256 check and automatic rollback. `deguenv --self-update` does the same from scripts.
 - **Windows-first polish**: Embedded Windows executable icon & product metadata (`deguenv.ico`), Windows Task Scheduler integration, desktop notifications, and atomic Windows Portable PHP runtime upgrades with SHA-256 verification and automatic rollback.
 
 ---
@@ -83,6 +84,27 @@ cargo install --path . --locked
 
 > `deguenv.exe` is a standalone Rust binary with no Node.js runtime dependency. Package manager adapters (`npm`, `pnpm`, `uv`, `cargo`, `dotnet`, etc.) invoke their respective executables found in `PATH`.
 
+### Updating DeguEnv
+
+DeguEnv looks for a newer version of itself when the TUI starts (at most once every 6 hours). When there is one, the About tab shows `↑` and the Tools status line names the version. Open About (`F6`), press `U`, read the steps and confirm. `R` checks again at any time.
+
+```bash
+deguenv --self-update         # show the newest version and the steps
+deguenv --self-update --json
+deguenv --self-update --yes   # update
+```
+
+| Installed with | What the update does |
+| --- | --- |
+| npm, pnpm, Bun, Yarn (global) | Runs that manager's global install for the new version. npm targets the prefix this copy runs from, so the right Node.js version gets it |
+| GitHub Releases archive | Downloads the archive for your platform, compares its SHA-256 with `SHA256SUMS`, tries the new binary, then swaps it in. The old one is restored if the new one does not run |
+| `cargo install` | Rebuilds the release tag with Cargo (a few minutes) |
+| `npx`, a project dependency, Volta, mise, a source checkout | Shows the command to run; DeguEnv does not change these copies |
+
+Settings, history and logs stay. The open session keeps running the old version until you quit. If the install folder is not writable, DeguEnv says so before changing anything. DeguEnv 0.3.1 and earlier do not have this feature, so update those once with the command you installed with.
+
+To turn the start-up check off, set **Check for new DeguEnv** to Off in Settings (`"checkSelfUpdate": false`). Checking by hand still works.
+
 ---
 
 ## Supported Ecosystems
@@ -114,7 +136,7 @@ Run `deguenv` in any interactive terminal:
   - `B` resumes unfinished jobs from the latest run, `T` retries failed/cancelled jobs, `E` reviews automated repairs, `X` reviews rollbacks, `Y` runs live diagnostics (`PATH` shadowing, versions, directory write permissions).
   - `I` / `Enter` opens Tool Details (Overview with inline policy keys `M` same-major, `L` update level, `N` ignore latest, `+/-` priority; Commands; Environment; Journal with `R` recovery for interrupted transactions; and `PHP Runtime` for portable PHP).
   - In Jobs, `Enter` jumps to the active tool's log, `Space` pauses or resumes, `+/-` scales live workers from `1` to `16`, and `C` stops the run.
-  - In History, `Enter` inspects per-tool results in a session. When leaving Settings with unsaved changes, choose `S` to save and continue, `D` to discard and continue, or `Esc` to stay. `D` opens the live log viewer from Tools, `?` shows keyboard shortcuts, and `Q` quits.
+  - In History, `Enter` inspects per-tool results in a session. When leaving Settings with unsaved changes, choose `S` to save and continue, `D` to discard and continue, or `Esc` to stay. In About, `U` updates DeguEnv itself (asks first) and `R` checks for a new version. `D` opens the live log viewer from Tools, `?` shows keyboard shortcuts, and `Q` quits.
 
 ---
 
@@ -147,6 +169,10 @@ deguenv --rollback npm:pm2
 deguenv --fix all
 deguenv --recover all
 deguenv --check --report report.json
+
+# Check for a newer DeguEnv, then update it
+deguenv --self-update
+deguenv --self-update --yes
 ```
 
 Exit codes: `0` success, `1` error or failed check/update, `130` cancelled.

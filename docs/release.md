@@ -33,6 +33,16 @@ Workflow **Release** (`.github/workflows/release.yml`) tự động chạy mỗi
 
 Có thể chạy thử trên bất kỳ nhánh nào bằng **Actions → Release → Run workflow** với `dry_run: true` (mặc định) để kiểm tra build và tải artifact `npm-packages-<version>` mà không gắn tag hay publish.
 
+### Ràng buộc với tính năng tự cập nhật
+
+Các bản DeguEnv đã phát hành tự cập nhật bằng chính những gì workflow này đăng, nên không đổi tên hoặc cấu trúc mà chưa sửa `src/selfupdate.rs`:
+
+- tag `vX.Y.Z` và release được đánh dấu **Latest** (bản prerelease không được báo cho người dùng);
+- tên gói `deguenv-vX.Y.Z-<nền tảng>` cùng file `SHA256SUMS`, với file thực thi nằm ở gốc của gói;
+- gói npm `deguenv` và cách nó chứa `@cmm_cmm/deguenv-<nền tảng>`.
+
+Ứng dụng cài qua npm hỏi npm registry, các bản khác hỏi GitHub, nên người dùng npm chỉ thấy bản mới sau khi job `npm` chạy xong.
+
 ## 3. Cấu trúc gói npm
 
 Gói launcher `deguenv` (`npm/deguenv/`) chỉ chứa `bin/deguenv.js` và khai báo 3 gói binary trong `optionalDependencies`. Mỗi gói nền tảng có trường `os`/`cpu` (và `libc` trên Linux), nên npm chỉ tải đúng binary cho máy người dùng:

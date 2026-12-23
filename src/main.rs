@@ -5,6 +5,7 @@ mod inventory;
 mod model;
 mod php;
 mod process;
+mod selfupdate;
 mod state;
 mod tui;
 mod windows;
@@ -149,6 +150,9 @@ struct Args {
     /// Xem kế hoạch cập nhật container theo tên hoặc all, thêm --yes để chạy
     #[arg(long, value_name = "NAME|all")]
     docker_update: Option<String>,
+    /// Kiểm tra bản DeguEnv mới và xem cách cập nhật, thêm --yes để cập nhật
+    #[arg(long)]
+    self_update: bool,
     /// Bật thông báo Windows
     #[arg(long)]
     notify: bool,
@@ -339,6 +343,7 @@ impl Args {
             self.schedule.is_some() || self.schedule_preview,
             self.notify_test,
             self.docker || self.docker_update.is_some(),
+            self.self_update,
         ];
         ensure!(
             special.into_iter().filter(|selected| *selected).count() <= 1,
@@ -376,6 +381,7 @@ impl Args {
             && !self.doctor
             && !self.docker
             && self.docker_update.is_none()
+            && !self.self_update
             && self.recover.is_none()
             && self.export.is_none()
             && self.report.is_none()
@@ -463,6 +469,9 @@ fn run(mut app: App, cancel: Arc<AtomicBool>) -> Result<u8> {
     }
     if args.docker || args.docker_update.is_some() {
         return run_docker(&app, &cancel);
+    }
+    if args.self_update {
+        return run_self_update(&app, &cancel);
     }
     if app.args.interactive() {
         tui::run(app, cancel)?;
@@ -950,6 +959,105 @@ fn run_docker(app: &App, cancel: &AtomicBool) -> Result<u8> {
         130
     } else {
         u8::from(failed)
+    })
+}
+
+fn run_self_update(app: &App, cancel: &AtomicBool) -> Result<u8> {
+    let args = &app.args;
+    let language = app.config.ui.language;
+    let install = if args.demo {
+        selfupdate::Install::demo()
+    } else {
+        selfupdate::Install::detect()?
+    };
+    install.clean();
+    let updater = selfupdate::Updater {
+        install: &install,
+        config: &app.config,
+        store: &app.store,
+        language,
+        cancel,
+        demo: args.demo,
+    };
+    let latest = updater.latest(true).context(language.text(
+        "Không kiểm tra được phiên bản mới của DeguEnv",
+        "Could not check for a newer DeguEnv",
+    ))?;
+    let plan = selfupdate::Plan::new(&install, latest, language);
+    let execute = args.yes && !args.plan && !args.dry_run && plan.update_available;
+    if !execute || !args.json {
+        app.output(&plan, || {
+            if !plan.update_available {
+                println!(
+                    "DeguEnv {} {}",
+                    plan.current,
+                    language.text("là bản mới nhất.", "is the newest version.")
+                );
+                return;
+            }
+            println!(
+                "DeguEnv {} → {} · {}",
+                plan.current,
+                plan.latest,
+                install.channel.label(language)
+            );
+            println!(
+                "{} {}",
+                language.text("Có gì mới:", "What's new:"),
+                plan.release_notes
+            );
+            if let Some(blocker) = &plan.blocker {
+                println!("{blocker}");
+            }
+            for step in &plan.steps {
+                println!("  {step}");
+            }
+            if !args.yes && plan.automatic {
+                println!(
+                    "{}",
+                    language.text("Thêm --yes để cập nhật.", "Add --yes to update.")
+                );
+            }
+        })?;
+    }
+    if !execute {
+        return Ok(0);
+    }
+    if plan.blocker.is_some() {
+        // The text output already explains it; JSON needs the plan itself.
+        if args.json {
+            emit_json(&plan)?;
+        }
+        return Ok(1);
+    }
+    let log = Log::new(&app.store)?;
+    let session = updater.run(&plan.latest, &log, &|event| {
+        if !args.json {
+            match event.percent {
+                Some(percent) => eprintln!("[{}] {} · {percent}%", event.step, event.text),
+                None => eprintln!("[{}] {}", event.step, event.text),
+            }
+        }
+    })?;
+    if args.json {
+        emit_json(&session)?;
+    } else if let Some(error) = &session.tools[0].error {
+        eprintln!("✖ {error}");
+    } else {
+        println!(
+            "{} {}. {}",
+            language.text("Đã cập nhật DeguEnv lên", "Updated DeguEnv to"),
+            plan.latest,
+            language.text(
+                "Lần chạy tới sẽ dùng bản mới.",
+                "The next run uses the new version.",
+            )
+        );
+    }
+    Ok(match session.status {
+        Outcome::Updated => 0,
+        Outcome::Cancelled => 130,
+        _ => 1,
     })
 }
 

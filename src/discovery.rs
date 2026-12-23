@@ -2,8 +2,8 @@ mod fast_local;
 mod runtimes;
 
 pub(crate) use self::fast_local::{
-    cleanup_npm_staging_dirs, npm_prefix_in_user_profile, read_npm_installed_version,
-    windows_npm_cli,
+    cargo_installed, cleanup_npm_staging_dirs, npm_prefix_in_user_profile,
+    read_npm_installed_version, windows_npm_cli,
 };
 use self::{
     fast_local::{fast_cargo_inventory, fast_dotnet_inventory, fast_npm_inventory},

@@ -11,6 +11,7 @@
   "cacheTtlSeconds": 900,
   "cacheFallback": true,
   "notify": false,
+  "checkSelfUpdate": true,
   "logs": {
     "retentionDays": 14,
     "maxTotalMB": 200
