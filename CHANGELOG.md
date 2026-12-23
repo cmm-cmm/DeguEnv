@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-23
+
 ### Added
 - **DeguEnv updates itself**: the About tab (`F6`) shows the installed and the newest version, how this copy was installed, and updates it after confirmation (`U`; `R` checks again). A newer version also marks the About tab with `↑` and appears in the Tools status line. npm, pnpm, Bun, Yarn and Cargo copies update through their own manager; a binary from GitHub Releases is downloaded, checked against `SHA256SUMS`, tried, and swapped in, with the old one restored if the new one does not run. npx, project, Volta, mise and source copies show the command to run. Updates are recorded in History.
 - `--self-update` for scripts (plan by default, `--yes` to run, `--dry-run`, `--json`).
