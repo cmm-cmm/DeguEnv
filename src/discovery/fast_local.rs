@@ -359,6 +359,12 @@ pub(super) fn fast_cargo_inventory() -> Option<Inventory> {
     })
 }
 
+/// Whether `cargo install` put `name` into this root.
+pub(crate) fn cargo_installed(root: &Path, name: &str) -> bool {
+    parse_crates2(&root.join(".crates2.json"))
+        .is_some_and(|packages| packages.iter().any(|package| package.name == name))
+}
+
 pub(super) fn parse_crates2(path: &Path) -> Option<Vec<Package>> {
     let text = fs::read_to_string(path).ok()?;
     let value: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;

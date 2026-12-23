@@ -34,12 +34,18 @@ pub(super) struct Values {
     update_level: Option<Level>,
     #[serde(default)]
     notify: bool,
+    #[serde(default = "enabled")]
+    check_self_update: bool,
     cache_ttl_seconds: u64,
     cache_fallback: bool,
     #[serde(default)]
     logs: LogConfig,
     #[serde(default)]
     providers: Vec<Provider>,
+}
+
+fn enabled() -> bool {
+    true
 }
 
 impl Values {
@@ -55,6 +61,7 @@ impl Values {
             same_major: config.same_major,
             update_level: config.update_level,
             notify: config.notify,
+            check_self_update: config.check_self_update,
             cache_ttl_seconds: config.cache_ttl_seconds,
             cache_fallback: config.cache_fallback,
             logs: config.logs,
@@ -84,6 +91,7 @@ impl Values {
             same_major,
             update_level,
             notify,
+            check_self_update,
             cache_ttl_seconds,
             cache_fallback,
             logs,
@@ -102,6 +110,7 @@ impl Values {
         config.same_major = self.same_major;
         config.update_level = self.update_level;
         config.notify = self.notify;
+        config.check_self_update = self.check_self_update;
         config.cache_ttl_seconds = self.cache_ttl_seconds;
         config.cache_fallback = self.cache_fallback;
         config.logs = self.logs;
@@ -120,6 +129,7 @@ pub(super) enum Setting {
     SameMajor,
     UpdateLevel,
     Notify,
+    SelfUpdate,
     UpdateTimeout,
     ScanTimeout,
     Retries,
@@ -132,7 +142,7 @@ pub(super) enum Setting {
 }
 
 impl Setting {
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Language,
         Self::Theme,
         Self::Workers,
@@ -140,6 +150,7 @@ impl Setting {
         Self::SameMajor,
         Self::UpdateLevel,
         Self::Notify,
+        Self::SelfUpdate,
         Self::UpdateTimeout,
         Self::ScanTimeout,
         Self::Retries,
@@ -165,6 +176,7 @@ impl Setting {
             Self::SameMajor => ("Giữ major hiện tại", "Keep current major"),
             Self::UpdateLevel => ("Mức nâng phiên bản", "Default update level"),
             Self::Notify => ("Thông báo Windows", "Desktop notifications"),
+            Self::SelfUpdate => ("Tự kiểm tra DeguEnv mới", "Check for new DeguEnv"),
             Self::UpdateTimeout => ("Giới hạn cập nhật", "Update timeout"),
             Self::ScanTimeout => ("Giới hạn quét", "Scan timeout"),
             Self::Retries => ("Số lần thử lại", "Retry attempts"),
@@ -212,6 +224,10 @@ impl Setting {
             Self::Notify => (
                 "Gửi thông báo Windows khi hoàn tất kiểm tra hoặc cập nhật.",
                 "Send Windows desktop notifications when checks or updates finish.",
+            ),
+            Self::SelfUpdate => (
+                "Hỏi npm hoặc GitHub khi mở (tối đa 6 giờ một lần) xem có bản DeguEnv mới. Cập nhật vẫn luôn hỏi trước.",
+                "Asks npm or GitHub on start (at most every 6 hours) for a newer DeguEnv. Updating always asks first.",
             ),
             Self::UpdateTimeout => (
                 "Thời gian tối đa được cấp cho một lệnh cập nhật.",
@@ -301,6 +317,7 @@ impl Setting {
             }
             .into(),
             Self::Notify => state(values.notify).into(),
+            Self::SelfUpdate => state(values.check_self_update).into(),
             Self::UpdateTimeout => seconds(values.timeout_seconds),
             Self::ScanTimeout => seconds(values.scan_timeout_seconds),
             Self::Retries => values.retries.to_string(),
@@ -345,6 +362,7 @@ impl Setting {
                 values.update_level = Some(order[next]);
             }
             Self::Notify => values.notify = !values.notify,
+            Self::SelfUpdate => values.check_self_update = !values.check_self_update,
             Self::UpdateTimeout => {
                 values.timeout_seconds = step(values.timeout_seconds, 30, 1, 86_400)
             }
