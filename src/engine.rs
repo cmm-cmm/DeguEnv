@@ -69,6 +69,13 @@ pub fn plan(tools: impl IntoIterator<Item = Tool>) -> Result<Vec<PlanItem>> {
                 .is_some_and(|runtime| runtime.revision_update)
             {
                 "revision"
+            } else if tool
+                .php
+                .as_ref()
+                .is_some_and(|runtime| !runtime.repair.is_empty())
+                && target.as_deref() == Some(&tool.current)
+            {
+                "repair"
             } else {
                 change(&tool.current, target.as_deref())
             };

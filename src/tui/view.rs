@@ -1263,8 +1263,8 @@ fn dashboard_workers(frame: &mut Frame, area: Rect, ui: &Dashboard) {
             .iter()
             .filter(|job| job.active())
             .map(|job| {
-                job.percent.map_or_else(
-                    || match job.stage.as_str() {
+                job.percent.map_or(
+                    match job.stage.as_str() {
                         "verify" => 90,
                         "install" | "activate" => 75,
                         "verify-hash" | "extract" => 65,

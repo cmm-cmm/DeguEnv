@@ -102,3 +102,22 @@ jobs:
           assert f"v{version}" in llms, f"site/llms.txt is missing v{version}"
           print(f"Verified metadata consistency for DeguEnv v{version}")
           PY
+
+  php:
+    name: PHP updates (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      # Downloads official builds from php.net and the CA bundle from curl.se.
+      - name: Update real PHP builds
+        run: cargo test --locked --test php_windows -- --ignored

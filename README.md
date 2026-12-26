@@ -270,6 +270,8 @@ deguenv --configure-php C:\php\php.exe
 deguenv --rollback php --yes
 ```
 
+An update replaces the official files and keeps the rest of the folder: `php.ini` (byte for byte), your extension DLLs, CA file, `composer.phar`, session folders. It also completes what is missing, and the plan says so first: a `php.ini` with common extensions when there is none, and `curl.cainfo` with Mozilla's CA bundle when cURL has no CA file (write an empty `curl.cainfo =` line to opt out). The old runtime stays beside the new one as `.deguenv-php-backup-…` for rollback.
+
 ---
 
 ## Community, Brand Kit & License

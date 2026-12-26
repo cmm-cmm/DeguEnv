@@ -1,4 +1,5 @@
 mod archive;
+mod config;
 
 use crate::{
     model::{Config, Php, Probe, Status, Tool, cmd, compare},
@@ -6,6 +7,7 @@ use crate::{
     state::{Outcome, Store, Transaction, write_json},
 };
 use anyhow::{Context, Result, bail, ensure};
+use config::Ca;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -26,6 +28,10 @@ use std::{
 const ROOT: &str = "https://downloads.php.net/~windows/releases/";
 pub const METADATA: &str = "https://downloads.php.net/~windows/releases/releases.json";
 const RECEIPT: &str = ".deguenv-php.json";
+const LEGACY_RECEIPTS: [&str; 2] = [".update-manager-php.json", ".updatehub-php.json"];
+/// Lists the files of the official package, so the next update can tell them
+/// from the ones the user added.
+const STOCK: &str = ".deguenv-php-files.json";
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -80,6 +86,9 @@ pub struct Runtime {
     pub zend_modules: Vec<String>,
     pub release: Option<Release>,
     pub revision_update: bool,
+    /// What an update adds to a runtime that is incomplete today.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub repair: Vec<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -88,6 +97,9 @@ struct Receipt {
     package_version: String,
     sha256: String,
     executable_hash: String,
+    /// SHA-256 of the CA bundle DeguEnv downloaded, to keep it fresh.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ca: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -99,6 +111,13 @@ struct PhpInfo {
     extdir: PathBuf,
     modules: Vec<String>,
     zend: Vec<String>,
+    /// Values from php.ini itself; `None` when the line is not there.
+    cainfo: Option<String>,
+    cafile: Option<String>,
+    extdir_set: bool,
+    /// Extensions php.ini turns on that PHP could not load.
+    #[serde(skip)]
+    broken: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -125,12 +144,17 @@ impl Paths {
     fn exe(&self) -> PathBuf {
         self.directory.join("php.exe")
     }
+
+    fn ini(&self) -> PathBuf {
+        self.directory.join(&self.ini)
+    }
 }
 
 pub fn discover(
     tool: &mut Tool,
     profile: &Php,
     config: &Config,
+    history: &[Transaction],
     cancel: &AtomicBool,
     metadata: impl FnOnce() -> Result<Value>,
 ) -> Result<()> {
@@ -139,7 +163,7 @@ pub fn discover(
     tool.current.clone_from(&build.version);
     let paths = paths(profile, config.scan_timeout_seconds, cancel)?;
     let probe = probe(&paths, true, cancel)?;
-    verify_extensions(&probe, &[], profile)?;
+    let needs = needs(&paths, &probe, profile, history);
     tool.resource = format!("php:{}", path_key(&paths.exe()));
     tool.verify = Some(Probe::Command(cmd(&[
         &paths.exe().to_string_lossy(),
@@ -148,37 +172,29 @@ pub fn discover(
     ])));
     tool.php = Some(Runtime {
         directory: paths.directory.clone(),
-        ini: paths.directory.join(&paths.ini),
+        ini: paths.ini(),
         build: build.clone(),
         modules: probe.modules,
         zend_modules: probe.zend,
         release: None,
         revision_update: false,
+        repair: needs.repair.clone(),
     });
     let release = release_from(&metadata()?, &build)?;
     let mut executable = File::open(paths.exe())?;
     let hash = file_hash(&mut executable, cancel)?;
-    let receipt = [RECEIPT, ".update-manager-php.json", ".updatehub-php.json"]
-        .into_iter()
-        .find_map(|name| {
-            let file = File::open(paths.directory.join(name)).ok()?;
-            serde_json::from_reader::<_, Receipt>(file.take(16_384))
-                .ok()
-                .filter(|receipt| {
-                    receipt.executable_hash.eq_ignore_ascii_case(&hash)
-                        && package_version(&receipt.package_version)
-                            .is_some_and(|(version, _)| version == build.version)
-                })
-        });
+    let receipt = receipt(&paths.directory, &hash, &build.version);
     let revision_update = release.version == build.version
-        && receipt.is_none_or(|receipt| {
-            let installed =
-                package_version(&receipt.package_version).map_or(0, |(_, revision)| revision);
-            let available =
-                package_version(&release.package_version).map_or(0, |(_, revision)| revision);
-            installed < available
-                || installed == available && !receipt.sha256.eq_ignore_ascii_case(&release.sha256)
-        });
+        && (needs.package
+            || receipt.is_none_or(|receipt| {
+                let installed =
+                    package_version(&receipt.package_version).map_or(0, |(_, revision)| revision);
+                let available =
+                    package_version(&release.package_version).map_or(0, |(_, revision)| revision);
+                installed < available
+                    || installed == available
+                        && !receipt.sha256.eq_ignore_ascii_case(&release.sha256)
+            }));
     let policy = config.policy(&tool.id);
     tool.priority = policy.priority;
     tool.latest.clone_from(&release.version);
@@ -187,9 +203,10 @@ pub fn discover(
     info.release = Some(release.clone());
     let available =
         compare(&release.version, &build.version) == Some(Ordering::Greater) || revision_update;
-    tool.status = if !available {
+    let repair = !available && !needs.repair.is_empty();
+    tool.status = if !available && !repair {
         Status::Current
-    } else if !policy_allows(&policy, &release) {
+    } else if available && !policy_allows(&policy, &release) {
         Status::Held
     } else {
         Status::Outdated
@@ -201,23 +218,111 @@ pub fn discover(
             "Nhánh {} · gói {}{}",
             build.branch(),
             release.package_version,
-            if revision_update {
+            if revision_update && needs.repair.is_empty() {
                 " · cần xác minh revision"
             } else {
                 ""
             }
         )
     };
+    if !needs.repair.is_empty() {
+        tool.detail += &format!(" · sẽ bổ sung: {}", needs.repair.join(", "));
+    }
+    if !needs.notes.is_empty() {
+        tool.detail += &format!(" · {}", needs.notes.join(", "));
+    }
     tool.selected = tool.status == Status::Outdated;
     if tool.selected {
-        tool.target = Some(release.version.clone());
+        let (version, package) = if repair {
+            (&build.version, &build.version)
+        } else {
+            (&release.version, &release.package_version)
+        };
+        tool.target = Some(version.clone());
         tool.update = Some(cmd(&[
             "deguenv:php",
             &paths.exe().to_string_lossy(),
-            &release.package_version,
+            package,
         ]));
     }
     Ok(())
+}
+
+/// What is missing around a runtime, in words for the plan.
+#[derive(Default)]
+struct Needs {
+    repair: Vec<String>,
+    /// Problems an update cannot solve.
+    notes: Vec<String>,
+    /// A DLL has to come out of the official package.
+    package: bool,
+}
+
+fn needs(paths: &Paths, probe: &PhpInfo, profile: &Php, history: &[Transaction]) -> Needs {
+    let mut needs = Needs::default();
+    let lost = config::lost(&paths.directory, history);
+    let returns = |path: &Path| {
+        lost.iter()
+            .any(|file| path_key(file.path()) == path_key(path))
+    };
+    if !paths.ini().exists() {
+        needs.repair.push(if returns(&paths.ini) {
+            "php.ini từ bản sao lưu".into()
+        } else {
+            "php.ini với các extension thường dùng".into()
+        });
+    } else if !probe.extdir_set && !default_ext(paths, probe) {
+        needs.repair.push("extension_dir".into());
+    }
+    let missing = missing_extensions(probe, &[], profile);
+    for name in probe.broken.iter().chain(&missing) {
+        let dll = config::dll(&paths.directory, name);
+        let name = config::extension_name(name);
+        let relative = Path::new("ext").join(format!("php_{name}.dll"));
+        if returns(&relative) || dll.is_file() && !probe.broken.contains(&name) {
+            needs.repair.push(format!("extension {name}"));
+        } else if config::official(&name) && !dll.is_file() {
+            needs.repair.push(format!("extension {name}"));
+            needs.package = true;
+        } else {
+            needs.notes.push(format!("không nạp được extension {name}"));
+        }
+    }
+    match config::ca(probe, &paths.directory) {
+        Ca::Unset => needs.repair.push("CA cho cURL".into()),
+        Ca::Missing(path) => needs.repair.push(format!("CA {}", path.display())),
+        Ca::Elsewhere(path) => needs.notes.push(format!(
+            "php.ini trỏ tới CA không tồn tại: {}",
+            path.display()
+        )),
+        Ca::Ready if !paths.ini().exists() => needs.repair.push("CA cho cURL".into()),
+        Ca::Ready => {}
+    }
+    if config::any_owned(&lost) {
+        needs
+            .repair
+            .push("các file riêng bị bỏ lại ở lần cập nhật trước".into());
+    }
+    needs.repair.dedup();
+    needs
+}
+
+fn receipt(directory: &Path, executable_hash: &str, version: &str) -> Option<Receipt> {
+    [RECEIPT]
+        .into_iter()
+        .chain(LEGACY_RECEIPTS)
+        .find_map(|name| {
+            let file = File::open(directory.join(name)).ok()?;
+            serde_json::from_reader::<_, Receipt>(file.take(16_384))
+                .ok()
+                .filter(|receipt| {
+                    receipt
+                        .executable_hash
+                        .eq_ignore_ascii_case(executable_hash)
+                        && package_version(&receipt.package_version)
+                            .is_some_and(|(found, _)| found == version)
+                })
+        })
 }
 
 fn policy_allows(policy: &crate::model::Policy, release: &Release) -> bool {
@@ -356,72 +461,119 @@ fn build_at(path: &Path, cancel: &AtomicBool) -> Result<Build> {
 }
 
 fn probe(paths: &Paths, inherit_scan: bool, cancel: &AtomicBool) -> Result<PhpInfo> {
-    const CODE: &str = r#"echo json_encode(["version"=>PHP_VERSION,"binary"=>PHP_BINARY,"ini"=>php_ini_loaded_file()?:null,"scanned"=>php_ini_scanned_files()?:null,"extdir"=>ini_get("extension_dir"),"modules"=>get_loaded_extensions(false),"zend"=>get_loaded_extensions(true)],JSON_THROW_ON_ERROR);"#;
+    const CODE: &str = r#"$c=function($k){$v=get_cfg_var($k);return is_string($v)?$v:null;};echo json_encode(["version"=>PHP_VERSION,"binary"=>PHP_BINARY,"ini"=>php_ini_loaded_file()?:null,"scanned"=>php_ini_scanned_files()?:null,"extdir"=>ini_get("extension_dir"),"modules"=>get_loaded_extensions(false),"zend"=>get_loaded_extensions(true),"cainfo"=>$c("curl.cainfo"),"cafile"=>$c("openssl.cafile"),"extdir_set"=>$c("extension_dir")!==null],JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE);"#;
     let exe = paths.exe();
-    let ini = paths.directory.join(&paths.ini);
+    let exe_text = exe.to_string_lossy();
+    let ini = paths.ini();
+    let ini_text = ini.to_string_lossy();
+    let has_ini = ini.exists();
     let no_scan = paths.directory.join(".deguenv-no-ini-scan");
     ensure!(
         !no_scan.exists(),
         "Đường dẫn dành cho INI cô lập đã tồn tại"
     );
     let no_scan = no_scan.to_string_lossy();
-    let mut variables = vec![("PHPRC", "")];
+    // Xdebug prints to stderr when no debugger listens; that is not a fault.
+    let mut variables = vec![("PHPRC", ""), ("XDEBUG_MODE", "off")];
     if !inherit_scan {
         variables.push(("PHP_INI_SCAN_DIR", no_scan.as_ref()));
     }
+    let mut command = vec![&*exe_text];
+    if has_ini {
+        command.extend(["-c", &*ini_text]);
+    } else {
+        command.push("-n");
+    }
+    command.extend(["-d", "display_startup_errors=1", "-r", CODE]);
     let output = process::run_with_env(
-        &cmd(&[
-            &exe.to_string_lossy(),
-            "-c",
-            &ini.to_string_lossy(),
-            "-d",
-            "display_startup_errors=1",
-            "-r",
-            CODE,
-        ]),
+        &cmd(&command),
         Duration::from_secs(15),
         cancel,
         Some(&paths.directory),
         &variables,
         |_, _| {},
     )?;
+    let (json, broken) = startup(&output.stdout, &output.stderr)?;
     ensure!(
-        output.code == Some(0) && output.stderr.trim().is_empty(),
-        "PHP startup/extension lỗi: {}",
-        process::redact(&output.stderr)
+        output.code == Some(0),
+        "PHP startup/extension lỗi: mã thoát {:?}",
+        output.code
     );
-    let info: PhpInfo = serde_json::from_str(output.stdout.trim())
+    let mut info: PhpInfo = serde_json::from_str(&json)
         .context("PHP phát sinh cảnh báo hoặc probe INI không hợp lệ")?;
+    info.broken = broken;
     ensure!(
         same_path(&info.binary, &exe)
-            && info
-                .ini
-                .as_ref()
-                .is_some_and(|found| same_path(found, &ini))
+            && (if has_ini {
+                info.ini
+                    .as_ref()
+                    .is_some_and(|found| same_path(found, &ini))
+            } else {
+                info.ini.is_none()
+            })
             && info.scanned.is_none(),
         "PHP không nạp đúng executable/INI hoặc có INI bổ sung"
     );
-    let ext = std::path::absolute(paths.directory.join(&info.extdir))?;
-    ensure!(
-        safe_dir(&ext).is_ok() && same_path(&ext, &paths.directory.join("ext")),
-        "extension_dir phải trỏ vào thư mục ext của runtime"
-    );
+    if info.extdir_set {
+        ensure!(
+            default_ext(paths, &info),
+            "extension_dir phải trỏ vào thư mục ext của runtime"
+        );
+    }
     Ok(info)
 }
 
-fn verify_extensions(probe: &PhpInfo, expected: &[String], profile: &Php) -> Result<()> {
+fn default_ext(paths: &Paths, info: &PhpInfo) -> bool {
+    std::path::absolute(paths.directory.join(&info.extdir))
+        .is_ok_and(|ext| safe_dir(&ext).is_ok() && same_path(&ext, &paths.directory.join("ext")))
+}
+
+/// Splits PHP's output into the probe's JSON and the extensions that failed to
+/// load. Startup messages that leave PHP working are dropped; others are errors.
+fn startup(stdout: &str, stderr: &str) -> Result<(String, BTreeSet<String>)> {
+    static BROKEN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?s)(?:PHP )?Warning:\s+(?:PHP Startup: Unable to load dynamic library|Failed loading Zend extension) '([^']+)'.*? in Unknown on line \d+").unwrap()
+    });
+    static HARMLESS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?:PHP )?(?:Deprecated:\s+[^\n]*|Warning:\s+(?:PHP Startup: )?(?:Module "[^"\n]+" is|Cannot load [^\n]*) already loaded) in Unknown on line \d+"#).unwrap()
+    });
+    let (messages, json) = match stdout.rfind("{\"version\":") {
+        Some(at) => stdout.split_at(at),
+        None => (stdout, ""),
+    };
+    let mut broken = BTreeSet::new();
+    for text in [stderr, messages] {
+        for found in BROKEN.captures_iter(text) {
+            broken.insert(config::extension_name(&found[1]));
+        }
+        let rest = BROKEN.replace_all(text, "");
+        let rest = HARMLESS.replace_all(&rest, "");
+        ensure!(
+            rest.trim().is_empty(),
+            "PHP startup/extension lỗi: {}",
+            process::redact(rest.trim())
+        );
+    }
+    Ok((json.trim().to_owned(), broken))
+}
+
+fn missing_extensions(probe: &PhpInfo, expected: &[String], profile: &Php) -> Vec<String> {
     let loaded: BTreeSet<_> = probe
         .modules
         .iter()
         .chain(&probe.zend)
-        .map(|name| name.to_lowercase())
+        .map(|name| config::extension_name(name))
         .collect();
-    let missing: Vec<_> = expected
+    expected
         .iter()
         .chain(&profile.required_extensions)
-        .filter(|name| !loaded.contains(&name.to_lowercase()))
+        .filter(|name| !loaded.contains(&config::extension_name(name)))
         .cloned()
-        .collect();
+        .collect()
+}
+
+fn verify_extensions(probe: &PhpInfo, expected: &[String], profile: &Php) -> Result<()> {
+    let missing = missing_extensions(probe, expected, profile);
     ensure!(
         missing.is_empty(),
         "PHP thiếu extension bắt buộc: {}",
@@ -455,7 +607,9 @@ fn paths(profile: &Php, timeout: u64, cancel: &AtomicBool) -> Result<Paths> {
         crate::discovery::php_ini(&executable, timeout, cancel)?
             .unwrap_or_else(|| directory.join("php.ini"))
     };
-    safe_file(&ini).context("Cần php.ini thực bên trong thư mục PHP")?;
+    if fs::symlink_metadata(&ini).is_ok() {
+        safe_file(&ini).context("Cần php.ini thực bên trong thư mục PHP")?;
+    }
     let ini = relative_inside(&directory, &ini)?;
     Ok(Paths { directory, ini })
 }
@@ -673,14 +827,8 @@ fn replacement_at(paths: &Paths, checkpoint: &Checkpoint, cancel: &AtomicBool) -
     }))
 }
 
-static EXTENSION: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)^\s*((?:zend_)?extension)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^;\r\n]+))"#)
-        .unwrap()
-});
-static EXTENSION_DIR: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)^\s*extension_dir\s*=").unwrap());
-
-fn translate_ini(text: &str, original: &Path, target: &Path) -> Result<String> {
+/// Points every path into `original` at `target` instead.
+fn translate_ini(text: &[u8], original: &Path, target: &Path) -> Result<Vec<u8>> {
     let original = original
         .to_str()
         .context("Đường dẫn PHP không phải Unicode")?;
@@ -694,11 +842,11 @@ fn translate_ini(text: &str, original: &Path, target: &Path) -> Result<String> {
         .map(|path| regex::escape(path))
         .collect::<Vec<_>>()
         .join("|");
-    let expression = Regex::new(&format!(r#"(?i)(?:{escaped})([\\/"'\s]|$)"#))?;
+    let expression = regex::bytes::Regex::new(&format!(r#"(?i)(?:{escaped})([\\/"';\s]|$)"#))?;
     let target = ini_path(target)?;
     Ok(expression
-        .replace_all(text, |matched: &regex::Captures<'_>| {
-            format!("{target}{}", &matched[1])
+        .replace_all(text, |matched: &regex::bytes::Captures<'_>| {
+            [target.as_bytes(), &matched[1]].concat()
         })
         .into_owned())
 }
@@ -712,49 +860,8 @@ fn ini_path(path: &Path) -> Result<String> {
     Ok(text.replace('\\', "/"))
 }
 
-fn migrate(profile: &Php, original: &Paths, stage: &Paths) -> Result<()> {
-    let ini = fs::read_to_string(original.directory.join(&original.ini))?;
-    let ext = original.directory.join("ext");
-    let mut lines = vec![format!(
-        "extension_dir=\"{}\"",
-        ini_path(&stage.directory.join("ext"))?
-    )];
-    for line in ini.trim_start_matches('\u{feff}').lines() {
-        if EXTENSION_DIR.is_match(line) {
-            continue;
-        }
-        if let Some(entry) = EXTENSION.captures(line) {
-            let name = (2..=4)
-                .find_map(|index| entry.get(index))
-                .unwrap()
-                .as_str()
-                .trim();
-            let names = if name.to_ascii_lowercase().ends_with(".dll") {
-                vec![name.to_owned()]
-            } else {
-                vec![
-                    format!("{name}.dll"),
-                    format!("php_{name}.dll"),
-                    name.to_owned(),
-                ]
-            };
-            let source = names
-                .iter()
-                .map(|name| ext.join(name))
-                .find(|path| path.is_file())
-                .with_context(|| format!("Không tìm thấy DLL cho extension {name}"))?;
-            safe_file(&source)?;
-            let relative = relative_inside(&ext, &source)?;
-            let target = stage.directory.join("ext").join(&relative);
-            if !target.exists() {
-                fs::create_dir_all(target.parent().context("DLL không có thư mục đích")?)?;
-                fs::copy(&source, &target)?;
-            }
-            lines.push(format!("{}=\"{}\"", &entry[1], ini_path(&target)?));
-        } else {
-            lines.push(line.into());
-        }
-    }
+/// Copies the files the profile names, even ones the old package shipped.
+fn copy_extra_files(profile: &Php, original: &Paths, stage: &Paths) -> Result<()> {
     for file in &profile.extra_files {
         let relative = safe_relative(&file.to_string_lossy())?;
         let source = original.directory.join(&relative);
@@ -772,15 +879,6 @@ fn migrate(profile: &Php, original: &Paths, stage: &Paths) -> Result<()> {
         )?;
         fs::copy(source, target)?;
     }
-    let output = stage.directory.join(&stage.ini);
-    ensure!(!output.exists(), "INI trùng file có sẵn trong archive PHP");
-    fs::create_dir_all(output.parent().context("INI không có thư mục đích")?)?;
-    let content = translate_ini(
-        &(lines.join("\n") + "\n"),
-        &original.directory,
-        &stage.directory,
-    )?;
-    fs::write(output, content)?;
     Ok(())
 }
 
@@ -797,6 +895,33 @@ fn sidecar(directory: &Path, tag: &str, id: &str) -> Result<PathBuf> {
         .parent()
         .context("Runtime PHP không có thư mục cha")?
         .join(format!(".deguenv-php-{tag}-{id}")))
+}
+
+/// Best effort: a staging folder holds nothing but copies.
+fn remove_stage(directory: &Path, id: &str) {
+    if let Ok(stage) = sidecar(directory, "stage", id)
+        && safe_dir(&stage).is_ok()
+    {
+        let _ = fs::remove_dir_all(stage);
+    }
+}
+
+/// How the runtime loaded before anything was touched.
+struct Previous {
+    loaded: Vec<String>,
+    broken: BTreeSet<String>,
+}
+
+impl Previous {
+    fn check(&self, probe: &PhpInfo) -> Result<()> {
+        let new: Vec<_> = probe.broken.difference(&self.broken).cloned().collect();
+        ensure!(
+            new.is_empty(),
+            "PHP không nạp được extension: {}",
+            new.join(", ")
+        );
+        Ok(())
+    }
 }
 
 fn step(
@@ -826,6 +951,22 @@ impl Update<'_> {
         backup_id: Option<&str>,
         report: impl Fn(&str, &str),
     ) -> Result<Outcome> {
+        let result = self.replace(tool, entry, backup_id, &report);
+        if result.is_err()
+            && let Some(checkpoint) = &entry.php
+        {
+            remove_stage(&checkpoint.directory, &entry.id);
+        }
+        result
+    }
+
+    fn replace(
+        &self,
+        tool: &Tool,
+        entry: &mut Transaction,
+        backup_id: Option<&str>,
+        report: &impl Fn(&str, &str),
+    ) -> Result<Outcome> {
         let profile = self
             .config
             .php
@@ -845,11 +986,10 @@ impl Update<'_> {
             "Phiên bản PHP đã thay đổi; quét lại"
         );
         let build = build_at(&original.exe(), self.cancel)?;
-        let expected = before
-            .modules
-            .into_iter()
-            .chain(before.zend)
-            .collect::<Vec<_>>();
+        let previous = Previous {
+            loaded: before.modules.into_iter().chain(before.zend).collect(),
+            broken: before.broken,
+        };
         let files = manifest(&original.directory, self.cancel)?;
         entry.php = Some(Checkpoint {
             directory: original.directory.clone(),
@@ -862,35 +1002,40 @@ impl Update<'_> {
             entry,
             "preflight",
             "Đã kiểm tra bản PHP hiện tại và tạo manifest SHA-256",
-            &report,
+            report,
         )?;
         let (incoming, wanted) = match backup_id {
-            Some(id) => self.prepare_rollback(profile, &original, entry, id, &report)?,
+            Some(id) => self.prepare_rollback(profile, &original, entry, id, report)?,
             None => {
                 let runtime = tool.php.as_ref().context("Thiếu thông tin PHP đã quét")?;
                 ensure!(
-                    runtime.build == build
-                        && same_path(&runtime.ini, &original.directory.join(&original.ini)),
+                    runtime.build == build && same_path(&runtime.ini, &original.ini()),
                     "Build hoặc INI PHP đã thay đổi"
                 );
-                let release = runtime.release.as_ref().context("Thiếu metadata gói PHP")?;
-                validate_release(release)?;
-                ensure!(
-                    entry.target.as_deref() == Some(&release.version)
-                        && release
-                            .version
-                            .rsplit_once('.')
-                            .is_some_and(|(branch, _)| branch == build.branch()),
-                    "Phiên bản đích không thuộc nhánh PHP đã ghim"
-                );
-                ensure!(
-                    policy_allows(&self.config.policy("php"), release),
-                    "Chính sách đang giữ phiên bản PHP đích"
-                );
-                let stage = self.prepare_update(
-                    profile, &original, entry, release, &build, &expected, &report,
-                )?;
-                (stage, release.version.clone())
+                if entry.target.as_deref() == Some(&before.version) && !runtime.revision_update {
+                    let stage =
+                        self.prepare_repair(profile, &original, entry, &previous, report)?;
+                    (stage, before.version)
+                } else {
+                    let release = runtime.release.as_ref().context("Thiếu metadata gói PHP")?;
+                    validate_release(release)?;
+                    ensure!(
+                        entry.target.as_deref() == Some(&release.version)
+                            && release
+                                .version
+                                .rsplit_once('.')
+                                .is_some_and(|(branch, _)| branch == build.branch()),
+                        "Phiên bản đích không thuộc nhánh PHP đã ghim"
+                    );
+                    ensure!(
+                        policy_allows(&self.config.policy("php"), release),
+                        "Chính sách đang giữ phiên bản PHP đích"
+                    );
+                    let stage = self.prepare_update(
+                        profile, &original, entry, release, &build, &previous, report,
+                    )?;
+                    (stage, release.version.clone())
+                }
             }
         };
         let checkpoint = entry.php.as_mut().unwrap();
@@ -910,7 +1055,7 @@ impl Update<'_> {
             entry,
             "backup",
             "Sao lưu toàn bộ runtime cũ",
-            &report,
+            report,
         )?;
         cancel_check(self.cancel)?;
         fs::rename(&original.directory, &backup).context(
@@ -922,7 +1067,7 @@ impl Update<'_> {
                 entry,
                 "activate",
                 "Kích hoạt runtime tại đường dẫn đã ghim",
-                &report,
+                report,
             )?;
             cancel_check(self.cancel)?;
             fs::rename(&incoming, &original.directory)
@@ -932,16 +1077,23 @@ impl Update<'_> {
                 entry,
                 "verify",
                 "Kiểm tra PHP và extension sau kích hoạt",
-                &report,
+                report,
             )?;
             let probe = probe(&original, true, self.cancel)?;
             ensure!(
                 probe.version == wanted,
                 "PHP sau kích hoạt không khớp phiên bản {wanted}"
             );
+            if backup_id.is_none() {
+                previous.check(&probe)?;
+            }
             verify_extensions(
                 &probe,
-                if backup_id.is_none() { &expected } else { &[] },
+                if backup_id.is_none() {
+                    &previous.loaded
+                } else {
+                    &[]
+                },
                 profile,
             )?;
             entry.after = Some(probe.version);
@@ -965,6 +1117,15 @@ impl Update<'_> {
         Ok(Outcome::Updated)
     }
 
+    fn stage(&self, original: &Paths, entry: &Transaction) -> Result<Paths> {
+        let directory = sidecar(&original.directory, "stage", &entry.id)?;
+        fs::create_dir(&directory)?;
+        Ok(Paths {
+            directory,
+            ini: original.ini.clone(),
+        })
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn prepare_update(
         &self,
@@ -973,15 +1134,10 @@ impl Update<'_> {
         entry: &mut Transaction,
         release: &Release,
         build: &Build,
-        expected: &[String],
+        previous: &Previous,
         report: &impl Fn(&str, &str),
     ) -> Result<PathBuf> {
-        let directory = sidecar(&original.directory, "stage", &entry.id)?;
-        fs::create_dir(&directory)?;
-        let staged = Paths {
-            directory,
-            ini: original.ini.clone(),
-        };
+        let staged = self.stage(original, entry)?;
         let mut zip = tempfile::tempfile_in(
             original
                 .directory
@@ -1014,14 +1170,144 @@ impl Update<'_> {
             candidate.version == release.version && build.compatible(&candidate),
             "Gói PHP khác ABI, TS/NTS, kiến trúc hoặc compiler"
         );
+        let hash = file_hash(&mut File::open(staged.exe())?, self.cancel)?;
+        ensure!(
+            !staged.ini().exists(),
+            "INI trùng file có sẵn trong archive PHP"
+        );
+        let stock = manifest(&staged.directory, self.cancel)?;
         step(
             self.store,
             entry,
             "migrate",
-            "Chuyển INI và DLL ngoài được cấu hình",
+            "Chuyển php.ini, DLL và các file riêng của bạn",
             report,
         )?;
-        migrate(profile, original, &staged)?;
+        copy_extra_files(profile, original, &staged)?;
+        let old_stock = File::open(original.directory.join(STOCK))
+            .ok()
+            .and_then(|file| {
+                serde_json::from_reader::<_, Vec<Entry>>(file.take(8 * 1024 * 1024)).ok()
+            });
+        let files = entry.php.as_ref().map_or(&[][..], |check| &check.original);
+        let carried = config::carry(
+            files,
+            &original.directory,
+            &staged.directory,
+            old_stock.as_deref(),
+            self.cancel,
+        )?;
+        report("migrate", &format!("Đã giữ lại {carried} file của bạn"));
+        let old_receipt = file_hash(&mut File::open(original.exe())?, self.cancel)
+            .ok()
+            .and_then(|hash| receipt(&original.directory, &hash, &entry.before));
+        let (ca, _) = self.complete(
+            profile,
+            original,
+            &staged,
+            &release.version,
+            previous,
+            old_receipt.and_then(|receipt| receipt.ca),
+            entry,
+            report,
+        )?;
+        write_json(&staged.directory.join(STOCK), &stock)?;
+        write_json(
+            &staged.directory.join(RECEIPT),
+            &Receipt {
+                package_version: release.package_version.clone(),
+                sha256: release.sha256.clone(),
+                executable_hash: hash,
+                ca,
+            },
+        )?;
+        Ok(staged.directory)
+    }
+
+    /// Completes a runtime that is already on its newest version: the same
+    /// files, plus what is missing. Nothing but a CA bundle is downloaded.
+    fn prepare_repair(
+        &self,
+        profile: &Php,
+        original: &Paths,
+        entry: &mut Transaction,
+        previous: &Previous,
+        report: &impl Fn(&str, &str),
+    ) -> Result<PathBuf> {
+        let staged = self.stage(original, entry)?;
+        step(
+            self.store,
+            entry,
+            "migrate",
+            "Chép runtime hiện tại sang thư mục staging",
+            report,
+        )?;
+        let checkpoint = entry.php.as_ref().context("Thiếu checkpoint PHP")?;
+        config::copy_all(
+            &checkpoint.original,
+            &original.directory,
+            &staged.directory,
+            self.cancel,
+        )?;
+        let version = entry.before.clone();
+        let hash = file_hash(&mut File::open(staged.exe())?, self.cancel)?;
+        let mut receipt =
+            receipt(&staged.directory, &hash, &version).context("Thiếu biên nhận gói PHP")?;
+        let (ca, failure) = self.complete(
+            profile,
+            original,
+            &staged,
+            &version,
+            previous,
+            receipt.ca.take(),
+            entry,
+            report,
+        )?;
+        let files = manifest(&staged.directory, self.cancel)?;
+        if entry
+            .php
+            .as_ref()
+            .is_some_and(|check| check.original == files)
+        {
+            return Err(failure.unwrap_or_else(|| {
+                anyhow::anyhow!("PHP không còn thiếu gì để bổ sung; hãy quét lại")
+            }));
+        }
+        receipt.ca = ca;
+        write_json(&staged.directory.join(RECEIPT), &receipt)?;
+        Ok(staged.directory)
+    }
+
+    /// Brings back lost files, then makes sure php.ini exists, its extensions
+    /// load and cURL has a CA file. Lines already in php.ini are never changed.
+    /// Returns the hash of a CA bundle DeguEnv owns and why one is missing.
+    #[allow(clippy::too_many_arguments)]
+    fn complete(
+        &self,
+        profile: &Php,
+        original: &Paths,
+        staged: &Paths,
+        version: &str,
+        previous: &Previous,
+        owned_ca: Option<String>,
+        entry: &mut Transaction,
+        report: &impl Fn(&str, &str),
+    ) -> Result<(Option<String>, Option<anyhow::Error>)> {
+        let lost = config::lost(&original.directory, &self.store.transactions()?);
+        let restored = config::restore_lost(&lost, &staged.directory, self.cancel)?;
+        if restored > 0 {
+            report(
+                "migrate",
+                &format!("Đã lấy lại {restored} file từ bản sao lưu của lần cập nhật trước"),
+            );
+        }
+        let before = if staged.ini().exists() {
+            fs::read(staged.ini())?
+        } else {
+            report("migrate", "Tạo php.ini với các extension thường dùng");
+            config::starter(&staged.directory)?
+        };
+        let mut ini = before.clone();
         step(
             self.store,
             entry,
@@ -1029,29 +1315,96 @@ impl Update<'_> {
             "Nạp thử INI và toàn bộ extension trong staging",
             report,
         )?;
-        let staged_probe = probe(&staged, false, self.cancel)?;
+        let first = self.try_ini(original, staged, &ini)?;
+        if !first.extdir_set && !default_ext(staged, &first) {
+            report("migrate", "Thêm extension_dir vào php.ini");
+            config::add_extension_dir(&mut ini);
+        }
+        for name in missing_extensions(&first, &[], profile) {
+            if config::dll(&staged.directory, &name).is_file()
+                && !first.broken.contains(&config::extension_name(&name))
+            {
+                report("migrate", &format!("Bật extension {name} trong php.ini"));
+                config::add_extension(&mut ini, &name);
+            }
+        }
+        // extension_dir may just have made cURL loadable.
+        let second = if ini == before {
+            first
+        } else {
+            self.try_ini(original, staged, &ini)?
+        };
+        let mut owned = owned_ca;
+        let mut failure = None;
+        let state = config::ca(&second, &staged.directory);
+        let wanted = match &state {
+            // A bundle that is already there only needs naming.
+            Ca::Unset if staged.directory.join("cacert.pem").is_file() => Some("cacert.pem".into()),
+            Ca::Unset => Some(PathBuf::from(config::CA_FILE)),
+            Ca::Missing(path) => Some(path.clone()),
+            Ca::Elsewhere(_) | Ca::Ready => None,
+        };
+        let managed = staged.directory.join(config::CA_FILE);
+        if let Some(path) = wanted {
+            let target = staged.directory.join(&path);
+            if !target.exists() {
+                report("migrate", "Tải bộ chứng chỉ CA của Mozilla từ curl.se");
+                match archive::ca_bundle(self.config, self.cancel) {
+                    Ok(bundle) => {
+                        fs::create_dir_all(target.parent().context("CA không có thư mục đích")?)?;
+                        fs::write(&target, &bundle)?;
+                        if target == managed {
+                            owned = Some(file_hash(&mut bundle.as_slice(), self.cancel)?);
+                        }
+                    }
+                    Err(error) => {
+                        // The update is still worth having; the next scan
+                        // offers the CA file again.
+                        cancel_check(self.cancel)?;
+                        let error = error.context("Chưa thêm được CA cho cURL");
+                        report("warning", &format!("{error:#}"));
+                        failure = Some(error);
+                    }
+                }
+            }
+            if state == Ca::Unset && target.exists() {
+                config::add_ca(&mut ini, &original.directory.join(path))?;
+            }
+        } else if let Some(hash) = &owned
+            && let Ok(mut file) = File::open(&managed)
+            && file_hash(&mut file, self.cancel)? == *hash
+            && let Ok(bundle) = archive::ca_bundle(self.config, self.cancel)
+        {
+            drop(file);
+            fs::write(&managed, &bundle)?;
+            owned = Some(file_hash(&mut bundle.as_slice(), self.cancel)?);
+        }
+        let last = self.try_ini(original, staged, &ini)?;
         ensure!(
-            staged_probe.version == release.version,
+            last.version == version,
             "Phiên bản PHP trong staging không khớp"
         );
-        verify_extensions(&staged_probe, expected, profile)?;
-        let ini = staged.directory.join(&staged.ini);
-        let content = translate_ini(
-            &fs::read_to_string(&ini)?,
-            &staged.directory,
-            &original.directory,
-        )?;
-        fs::write(ini, content)?;
-        let hash = file_hash(&mut File::open(staged.exe())?, self.cancel)?;
-        write_json(
-            &staged.directory.join(RECEIPT),
-            &Receipt {
-                package_version: release.package_version.clone(),
-                sha256: release.sha256.clone(),
-                executable_hash: hash,
-            },
-        )?;
-        Ok(staged.directory)
+        previous.check(&last)?;
+        verify_extensions(&last, &previous.loaded, profile)?;
+        if !staged.ini().exists() || ini != before {
+            let target = staged.ini();
+            fs::create_dir_all(target.parent().context("INI không có thư mục đích")?)?;
+            fs::write(target, ini)?;
+        }
+        Ok((owned, failure))
+    }
+
+    /// Loads `ini` inside the staging folder, with its paths pointing there.
+    fn try_ini(&self, original: &Paths, staged: &Paths, ini: &[u8]) -> Result<PhpInfo> {
+        let trial = Paths {
+            directory: staged.directory.clone(),
+            ini: ".deguenv-trial.ini".into(),
+        };
+        let content = translate_ini(ini, &original.directory, &staged.directory)?;
+        fs::write(trial.ini(), content)?;
+        let result = probe(&trial, false, self.cancel);
+        fs::remove_file(trial.ini())?;
+        result
     }
 
     fn prepare_rollback(
@@ -1171,6 +1524,7 @@ pub fn demo_tool() -> Tool {
         zend_modules: vec!["Zend OPcache".into()],
         release: None,
         revision_update: false,
+        repair: Vec::new(),
     });
     tool
 }
@@ -1224,7 +1578,7 @@ pub fn restore(store: &Store, profile: &Php, entry: &mut Transaction) -> Result<
         restored.version == entry.before,
         "PHP phục hồi chưa đúng phiên bản"
     );
-    verify_extensions(&restored, &[], profile)?;
+    remove_stage(&paths.directory, &entry.id);
     entry.after = Some(restored.version);
     Ok(())
 }
@@ -1288,9 +1642,36 @@ mod tests {
     }
 
     #[test]
+    fn startup_messages_are_sorted_into_broken_harmless_and_fatal() {
+        let json = r#"{"version":"8.4.1"}"#;
+        let warning = "\nWarning: PHP Startup: Unable to load dynamic library 'php_redis.dll' (tried: ext\\php_redis.dll (The specified module could not be found\n), ext\\php_php_redis.dll.dll (x)) in Unknown on line 0\n";
+        let xdebug = "PHP Warning:  Failed loading Zend extension 'C:\\php\\ext\\php_xdebug.dll' (tried: a (b), c (d)) in Unknown on line 0\n";
+        let harmless = "PHP Warning:  Module \"openssl\" is already loaded in Unknown on line 0\nPHP Deprecated:  Directive 'x' is deprecated in Unknown on line 0\n";
+        let (found, broken) = startup(
+            &format!("{warning}{json}\n"),
+            &format!("{xdebug}{harmless}"),
+        )
+        .unwrap();
+        assert_eq!(found, json);
+        assert_eq!(broken, ["redis", "xdebug"].map(String::from).into());
+        for fatal in [
+            "PHP Warning:  PHP Startup: foo: Unable to initialize module\nModule compiled with module API=20230831",
+            "PHP Fatal error:  Failed opening required 'preload.php'",
+        ] {
+            assert!(startup(json, fatal).is_err(), "{fatal}");
+        }
+    }
+
+    #[test]
     fn rewrites_runtime_paths_without_touching_similar_sibling_names() {
         let ini = "extension_dir=C:\\php\\ext\ncurl.cainfo=C:/php2/cacert.pem";
-        let result = translate_ini(ini, Path::new("C:\\php"), Path::new("D:\\staging")).unwrap();
+        let result = translate_ini(
+            ini.as_bytes(),
+            Path::new("C:\\php"),
+            Path::new("D:\\staging"),
+        )
+        .unwrap();
+        let result = String::from_utf8(result).unwrap();
         assert!(result.contains("extension_dir=D:/staging\\ext"));
         assert!(result.contains("curl.cainfo=C:/php2/cacert.pem"));
     }

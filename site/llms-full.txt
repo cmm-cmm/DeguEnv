@@ -8,7 +8,7 @@
 > Author: KonexForge (https://konexforge.com/)
 > License: MIT License (free and open source)
 > Platforms: Windows x64 and Linux x64 / ARM64 (glibc)
-> Current release: v0.4.0
+> Current release: v0.4.1
 
 ---
 
@@ -147,6 +147,9 @@ A: DeguEnv supports Windows x64 and Linux x64 or ARM64 with glibc.
 
 **Q: Can I install DeguEnv with npm or npx?**
 A: Use `npm install -g deguenv` to install it or `npx deguenv --demo` to try it. Both commands use the matching prebuilt binary for your platform.
+
+**Q: Does updating PHP keep my php.ini and extensions?**
+A: Yes. A portable PHP update on Windows replaces only the official files. Your `php.ini`, extension DLLs, CA file, and `composer.phar` move to the new version. If `php.ini` or the CA file for cURL is missing, the update adds it and says so in the plan first. PHP updated by DeguEnv 0.4.0 or earlier can be repaired from its backup folder: scan again and update PHP.
 
 **Q: How do I update DeguEnv itself?**
 A: Open the About tab (`F6`) and press `U`, or run `deguenv --self-update --yes`. Version 0.3.1 and earlier need one manual update first, for example `npm install -g deguenv@latest`.
