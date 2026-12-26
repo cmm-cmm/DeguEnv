@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-26
+
 ### Added
 - **PHP without a `php.ini` can be updated**: the update creates one from the package's `php.ini-development`, with `extension_dir`, the extensions Composer and common frameworks need, and a CA file.
 - **CA file for cURL**: when cURL is loaded and `php.ini` names no CA file, or names one inside the PHP folder that is gone, HTTPS calls fail. An update now downloads Mozilla's bundle from curl.se, checks its SHA-256 and sets `curl.cainfo`. A bundle added this way is refreshed with later PHP updates; an empty `curl.cainfo =` line opts out.
