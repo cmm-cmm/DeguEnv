@@ -322,54 +322,252 @@ fn npm_packages(base: &str, versions: &[(&str, Vec<u8>)]) -> HashMap<String, Rep
     routes
 }
 
-/// Installs the current version with real npm, then lets that copy update
-/// itself through its npm launcher, as someone at a terminal would.
-#[test]
-fn an_npm_copy_updates_itself_through_npm() {
-    let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
-    if Command::new(npm).arg("--version").output().is_err() {
-        assert!(std::env::var_os("CI").is_none(), "CI needs npm");
-        eprintln!("npm is not installed; skipped");
-        return;
-    }
-    let work = tempfile::tempdir().unwrap();
-    let current = fs::read(env!("CARGO_BIN_EXE_deguenv")).unwrap();
-    let registry =
-        serve(|base| npm_packages(base, &[(CURRENT, current), (NEXT, NEXT_PROGRAM.to_vec())]));
-    // Resolved like npm does, so the paths DeguEnv compares are the same.
-    let prefix = work.path().join("npm prefix");
-    fs::create_dir_all(&prefix).unwrap();
-    let output = isolated(npm, work.path())
-        .env("npm_config_registry", &registry)
-        .args(["install", "--global", "--prefix"])
-        .arg(&prefix)
-        .arg(format!("deguenv@{CURRENT}"))
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "{}", text(&output));
-    let launcher = if cfg!(windows) {
-        prefix.join("deguenv.cmd")
-    } else {
-        prefix.join("bin/deguenv")
-    };
-    let run = |args: &[&str]| {
-        let output = isolated(&launcher, work.path())
+/// The current version installed by real npm from a local registry that also
+/// has the next one.
+struct NpmCopy {
+    work: tempfile::TempDir,
+    prefix: PathBuf,
+    registry: String,
+}
+
+impl NpmCopy {
+    fn install() -> Option<Self> {
+        let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
+        if Command::new(npm).arg("--version").output().is_err() {
+            assert!(std::env::var_os("CI").is_none(), "CI needs npm");
+            eprintln!("npm is not installed; skipped");
+            return None;
+        }
+        let work = tempfile::tempdir().unwrap();
+        let current = fs::read(env!("CARGO_BIN_EXE_deguenv")).unwrap();
+        let registry =
+            serve(|base| npm_packages(base, &[(CURRENT, current), (NEXT, NEXT_PROGRAM.to_vec())]));
+        // Resolved like npm does, so the paths DeguEnv compares are the same.
+        let prefix = work.path().join("npm prefix");
+        fs::create_dir_all(&prefix).unwrap();
+        let output = isolated(npm, work.path())
             .env("npm_config_registry", &registry)
-            .args(args)
+            .args(["install", "--global", "--prefix"])
+            .arg(&prefix)
+            .arg(format!("deguenv@{CURRENT}"))
             .output()
             .unwrap();
         assert!(output.status.success(), "{}", text(&output));
-        String::from_utf8_lossy(&output.stdout).trim().to_owned()
-    };
-    assert_eq!(run(&["--version"]), format!("deguenv {CURRENT}"));
+        Some(Self {
+            work,
+            prefix,
+            registry,
+        })
+    }
 
-    let plan: Value = serde_json::from_str(&run(&["--self-update", "--json"])).unwrap();
+    /// Runs the npm launcher, as someone at a terminal would.
+    fn try_run(&self, args: &[&str]) -> Output {
+        let launcher = if cfg!(windows) {
+            self.prefix.join("deguenv.cmd")
+        } else {
+            self.prefix.join("bin/deguenv")
+        };
+        isolated(&launcher, self.work.path())
+            .env("npm_config_registry", &self.registry)
+            .args(args)
+            .output()
+            .unwrap()
+    }
+
+    fn run(&self, args: &[&str]) -> String {
+        let output = self.try_run(args);
+        assert!(output.status.success(), "{}", text(&output));
+        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    }
+
+    #[cfg(windows)]
+    fn exe(&self) -> PathBuf {
+        self.prefix
+            .join(r"node_modules\deguenv\node_modules\@cmm_cmm\deguenv-win32-x64\bin")
+            .join(EXE)
+    }
+}
+
+#[test]
+fn an_npm_copy_updates_itself_through_npm() {
+    let Some(copy) = NpmCopy::install() else {
+        return;
+    };
+    assert_eq!(copy.run(&["--version"]), format!("deguenv {CURRENT}"));
+
+    let plan: Value = serde_json::from_str(&copy.run(&["--self-update", "--json"])).unwrap();
     assert_eq!(plan["channel"], "npm", "{plan}");
     assert_eq!(plan["latest"], NEXT);
     let step = plan["steps"][0].as_str().unwrap();
     assert!(step.contains("npm install --global --prefix"), "{step}");
 
-    let output = run(&["--self-update", "--yes"]);
+    let output = copy.run(&["--self-update", "--yes"]);
     assert!(output.contains(NEXT), "{output}");
-    assert_eq!(run(&["--version"]), format!("deguenv {NEXT}"));
+    assert_eq!(copy.run(&["--version"]), format!("deguenv {NEXT}"));
+}
+
+/// Other programs, such as antivirus scanners, that keep the executable open.
+#[cfg(windows)]
+mod locked {
+    use super::*;
+    use std::{
+        fs::{File, OpenOptions},
+        os::windows::fs::OpenOptionsExt,
+        sync::mpsc,
+        time::Duration,
+    };
+
+    const FILE_SHARE_READ: u32 = 1;
+    const FILE_SHARE_WRITE: u32 = 2;
+
+    /// Others may read and run the file, but not move or delete it.
+    fn hold(exe: &Path) -> File {
+        OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(exe)
+            .unwrap()
+    }
+
+    fn release_after(file: File, time: Duration) {
+        thread::spawn(move || {
+            thread::sleep(time);
+            drop(file);
+        });
+    }
+
+    /// Opens the unlocked copy as soon as DeguEnv has put it in place of the
+    /// running executable, and keeps it for `time`.
+    fn hold_the_copy(
+        exe: PathBuf,
+        aside: PathBuf,
+        time: Duration,
+    ) -> (mpsc::Sender<()>, thread::JoinHandle<bool>) {
+        let (stop, stopped) = mpsc::channel();
+        // Windows never opens a running executable for writing.
+        let open = |path: &Path| {
+            OpenOptions::new()
+                .read(true)
+                .write(true)
+                .share_mode(FILE_SHARE_READ)
+                .open(path)
+        };
+        let watcher = thread::spawn(move || {
+            while stopped.recv_timeout(Duration::from_millis(1))
+                == Err(mpsc::RecvTimeoutError::Timeout)
+            {
+                let moved = names(&aside).iter().any(|name| {
+                    name.starts_with(".deguenv-old-") && open(&aside.join(name)).is_err()
+                });
+                if moved && let Ok(writable) = open(&exe) {
+                    // A scanner only reads, so the file can still run.
+                    let file = OpenOptions::new()
+                        .read(true)
+                        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+                        .open(&exe)
+                        .unwrap();
+                    drop(writable);
+                    let _ = stopped.recv_timeout(time);
+                    drop(file);
+                    return true;
+                }
+            }
+            false
+        });
+        (stop, watcher)
+    }
+
+    fn leftovers(folder: &Path) -> Vec<String> {
+        names(folder)
+            .into_iter()
+            .filter(|name| name.starts_with('.'))
+            .collect()
+    }
+
+    fn update_standalone(work: &Path, exe: &Path) -> Output {
+        let base = releases(archive(&NEXT_PROGRAM), None);
+        isolated(exe, work)
+            .env("DEGUENV_TEST_RELEASES", &base)
+            .args(["--data-dir", "data", "--self-update", "--yes"])
+            .output()
+            .unwrap()
+    }
+
+    #[test]
+    fn a_downloaded_binary_waits_for_a_short_lock() {
+        let work = tempfile::tempdir().unwrap();
+        let (_, exe) = standalone(work.path());
+        release_after(hold(&exe), Duration::from_secs(6));
+        let output = update_standalone(work.path(), &exe);
+        assert!(output.status.success(), "{}", text(&output));
+        assert_eq!(version_of(&exe), format!("deguenv {NEXT}"));
+    }
+
+    #[test]
+    fn a_downloaded_binary_that_stays_locked_is_kept() {
+        let work = tempfile::tempdir().unwrap();
+        let (folder, exe) = standalone(work.path());
+        let lock = hold(&exe);
+        let output = update_standalone(work.path(), &exe);
+        assert_explained(&output, &exe);
+        assert_eq!(version_of(&exe), format!("deguenv {CURRENT}"));
+        assert_eq!(names(&folder), [EXE]);
+        drop(lock);
+        let output = update_standalone(work.path(), &exe);
+        assert!(output.status.success(), "{}", text(&output));
+    }
+
+    #[test]
+    fn an_npm_copy_waits_for_a_short_lock() {
+        let copy = NpmCopy::install().unwrap();
+        release_after(hold(&copy.exe()), Duration::from_secs(6));
+        copy.run(&["--self-update", "--yes"]);
+        assert_eq!(copy.run(&["--version"]), format!("deguenv {NEXT}"));
+    }
+
+    #[test]
+    fn an_npm_copy_that_stays_locked_is_kept() {
+        let copy = NpmCopy::install().unwrap();
+        let lock = hold(&copy.exe());
+        let output = copy.try_run(&["--self-update", "--yes"]);
+        assert_explained(&output, &copy.exe());
+        assert_eq!(copy.run(&["--version"]), format!("deguenv {CURRENT}"));
+        assert!(leftovers(&copy.prefix).is_empty());
+        drop(lock);
+        copy.run(&["--self-update", "--yes"]);
+        assert_eq!(copy.run(&["--version"]), format!("deguenv {NEXT}"));
+    }
+
+    #[test]
+    fn npm_gets_past_a_short_lock_on_the_unlocked_copy() {
+        let copy = NpmCopy::install().unwrap();
+        let (stop, watcher) =
+            hold_the_copy(copy.exe(), copy.prefix.clone(), Duration::from_secs(6));
+        let output = copy.try_run(&["--self-update", "--yes"]);
+        drop(stop);
+        assert!(watcher.join().unwrap(), "the copy was never held");
+        assert!(output.status.success(), "{}", text(&output));
+        assert_eq!(copy.run(&["--version"]), format!("deguenv {NEXT}"));
+    }
+
+    #[test]
+    fn an_npm_copy_still_runs_when_npm_cannot_replace_it() {
+        let copy = NpmCopy::install().unwrap();
+        let (stop, watcher) =
+            hold_the_copy(copy.exe(), copy.prefix.clone(), Duration::from_secs(600));
+        let output = copy.try_run(&["--self-update", "--yes"]);
+        assert_eq!(copy.run(&["--version"]), format!("deguenv {CURRENT}"));
+        drop(stop);
+        assert!(watcher.join().unwrap(), "the copy was never held");
+        assert_explained(&output, &copy.exe());
+        assert_eq!(copy.run(&["--version"]), format!("deguenv {CURRENT}"));
+    }
+
+    /// The message names the file and says what to do.
+    fn assert_explained(output: &Output, exe: &Path) {
+        assert_eq!(output.status.code(), Some(1), "{}", text(output));
+        let message = String::from_utf8_lossy(&output.stderr);
+        assert!(message.contains(&*exe.to_string_lossy()), "{message}");
+        assert!(message.contains("diệt virus"), "{message}");
+    }
 }
