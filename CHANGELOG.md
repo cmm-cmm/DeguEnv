@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-26
+
 ### Fixed
 - Updating DeguEnv itself on Windows failed with "Không giải phóng được file" / "Could not release" when another program, such as an antivirus scanner, had its executable open for a moment. DeguEnv now waits up to 15 seconds for the file, and starts npm, pnpm, Bun or Yarn again when they hit the same lock. If the file stays locked, the message names it and says what to do, and the installed version keeps working.
 - On Windows the update prepares the new file completely before it moves the installed one, and a step that fails halfway puts the old one back even when that takes several tries.
