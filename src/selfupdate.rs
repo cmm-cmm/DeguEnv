@@ -17,7 +17,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
     env,
-    fs::{self, File},
+    fs::{self, File, OpenOptions},
     io::{self, Read, Write},
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
@@ -33,6 +33,11 @@ const CHECK_TTL: Duration = Duration::from_secs(6 * 60 * 60);
 const DOWNLOAD_LIMIT: u64 = 128 * 1024 * 1024;
 const BINARY_LIMIT: u64 = 256 * 1024 * 1024;
 const ASIDE_PREFIX: &str = ".deguenv-old-";
+/// How long an update waits for another program to let go of a file. Scanning
+/// a new executable normally takes an antivirus a few seconds at most.
+const LOCK_WAIT: Duration = Duration::from_secs(15);
+/// How often a package manager that hits a locked file is started.
+const MANAGER_RUNS: usize = 3;
 const BINARY: &str = if cfg!(windows) {
     "deguenv.exe"
 } else {
@@ -791,7 +796,7 @@ impl Updater<'_> {
                 ),
             );
         }
-        self.unlock_exe()?;
+        let aside = self.unlock_exe(report)?;
         // An empty folder keeps a project's .npmrc or workspace out of it.
         let folder = tempfile::tempdir()?;
         for command in self.install.channel.commands(version) {
@@ -807,24 +812,51 @@ impl Updater<'_> {
                 .collect(),
                 _ => command,
             };
-            process::run(
-                &command,
-                Duration::from_secs(
-                    self.config
-                        .timeout_seconds
-                        .max(if cargo { 3600 } else { 60 }),
-                ),
-                // Stopping a package manager halfway can leave no DeguEnv at
-                // all; cargo only touches the binary once the build is done.
-                if cargo { self.cancel } else { &NEVER },
-                Some(folder.path()),
-                |_, line| {
-                    if !line.trim().is_empty() {
-                        say(report, "install", line);
-                    }
-                },
-            )?
-            .checked()?;
+            let mut runs = 0;
+            loop {
+                runs += 1;
+                let free = !cfg!(windows)
+                    || self
+                        .patiently(report, &self.install.exe, true, || {
+                            open_alone(&self.install.exe)
+                        })
+                        .is_ok();
+                self.cancelled()?;
+                let result = process::run(
+                    &command,
+                    Duration::from_secs(self.config.timeout_seconds.max(if cargo {
+                        3600
+                    } else {
+                        60
+                    })),
+                    // Stopping a package manager halfway can leave no DeguEnv at
+                    // all; cargo only touches the binary once the build is done.
+                    if cargo { self.cancel } else { &NEVER },
+                    Some(folder.path()),
+                    |_, line| {
+                        if !line.trim().is_empty() {
+                            say(report, "install", line);
+                        }
+                    },
+                )
+                .and_then(|output| output.checked().map(|_| ()));
+                let Err(error) = result else {
+                    break;
+                };
+                if let Some(aside) = &aside
+                    && !self.install.exe.exists()
+                {
+                    self.put_back(aside, report)?;
+                }
+                if !cfg!(windows) || !names_a_lock(&format!("{error:#}")) {
+                    return Err(error);
+                }
+                // Another cargo run would build everything again.
+                if cargo || !free || runs == MANAGER_RUNS {
+                    return Err(error.context(self.locked()));
+                }
+                say(report, "install", self.waiting());
+            }
         }
         say(report, "verify", self.text("Xác minh", "Verifying"));
         // pnpm puts every version in its own folder, so ask the command too.
@@ -850,25 +882,142 @@ impl Updater<'_> {
     /// Windows locks a running executable, so a package manager cannot replace
     /// its folder. Renaming the file is allowed: move it out and leave an
     /// unlocked copy, so a failed update still leaves a working DeguEnv.
-    fn unlock_exe(&self) -> Result<()> {
+    /// Returns where the running executable went.
+    fn unlock_exe(&self, report: &dyn Fn(Event)) -> Result<Option<PathBuf>> {
         if !cfg!(windows) {
-            return Ok(());
+            return Ok(None);
         }
         let exe = &self.install.exe;
+        // The copy is complete before the installed file moves at all.
+        let staging = tempfile::Builder::new()
+            .prefix(".deguenv-update-")
+            .tempdir_in(self.install.aside_folder())?;
+        let copy = staging.path().join(BINARY);
+        self.patiently(report, exe, true, || fs::copy(exe, &copy))
+            .map_err(|error| self.not_replaced(error))?;
         let aside = self.aside();
-        fs::rename(exe, &aside)
-            .and_then(|()| {
-                fs::copy(&aside, exe).map(|_| ()).inspect_err(|_| {
-                    let _ = fs::rename(&aside, exe);
-                })
+        self.swap(&copy, &aside, report)?;
+        Ok(Some(aside))
+    }
+
+    /// Puts `fresh` in place of the executable and keeps the old file at
+    /// `aside`. When it fails, the old file is back where it was.
+    fn swap(&self, fresh: &Path, aside: &Path, report: &dyn Fn(Event)) -> Result<()> {
+        let exe = &self.install.exe;
+        if !cfg!(windows) {
+            // Renaming over the old file never leaves a moment without DeguEnv.
+            fs::copy(exe, aside)?;
+            return fs::rename(fresh, exe).map_err(|error| self.not_replaced(error));
+        }
+        // Scanners open a new file at once. Waiting here instead of between
+        // the two renames keeps DeguEnv in place meanwhile.
+        let _ = self.patiently(report, fresh, true, || open_alone(fresh));
+        self.cancelled()?;
+        self.patiently(report, exe, true, || fs::rename(exe, aside))
+            .map_err(|error| self.not_replaced(error))?;
+        if let Err(error) = self.patiently(report, exe, true, || fs::rename(fresh, exe)) {
+            self.put_back(aside, report)?;
+            return Err(self.not_replaced(error));
+        }
+        Ok(())
+    }
+
+    /// Restores the executable that waits at `aside`.
+    fn put_back(&self, aside: &Path, report: &dyn Fn(Event)) -> Result<()> {
+        let exe = &self.install.exe;
+        if let Some(folder) = exe.parent() {
+            let _ = fs::create_dir_all(folder);
+        }
+        self.patiently(report, exe, false, || {
+            fs::rename(aside, exe).or_else(|error| {
+                // Windows cannot replace a file that still runs, only move it.
+                if cfg!(windows) && exe.exists() {
+                    fs::rename(exe, self.aside())?;
+                }
+                // A file that cannot be moved can often still be read.
+                fs::copy(aside, exe).map(|_| ()).map_err(|_| error)
             })
-            .with_context(|| {
-                format!(
-                    "{} {}",
-                    self.text("Không giải phóng được file", "Could not release"),
-                    exe.display()
-                )
-            })
+        })
+        .with_context(|| match self.language {
+            Language::Vi => format!(
+                "Không khôi phục được DeguEnv. Bản cũ vẫn còn ở {}. Hãy chép file đó về {}",
+                aside.display(),
+                exe.display()
+            ),
+            Language::En => format!(
+                "Could not restore DeguEnv. The old version is still at {}. Copy it back to {}",
+                aside.display(),
+                exe.display()
+            ),
+        })
+    }
+
+    /// Repeats `attempt` while another program holds `file`, for up to
+    /// [`LOCK_WAIT`].
+    fn patiently<T>(
+        &self,
+        report: &dyn Fn(Event),
+        file: &Path,
+        cancellable: bool,
+        mut attempt: impl FnMut() -> io::Result<T>,
+    ) -> io::Result<T> {
+        let start = Instant::now();
+        let mut told = false;
+        loop {
+            match attempt() {
+                Err(error)
+                    if locked_by_another(&error)
+                        && start.elapsed() < LOCK_WAIT
+                        && !(cancellable && self.cancel.load(Ordering::Relaxed)) =>
+                {
+                    if !told && start.elapsed() >= Duration::from_secs(1) {
+                        told = true;
+                        say(
+                            report,
+                            "prepare",
+                            &format!("{}: {}", self.waiting(), file.display()),
+                        );
+                    }
+                    thread::sleep(Duration::from_millis(100));
+                }
+                result => return result,
+            }
+        }
+    }
+
+    fn waiting(&self) -> &'static str {
+        self.language.text(
+            "File đang bị chương trình khác giữ, DeguEnv đang chờ",
+            "Another program is using the file, waiting for it",
+        )
+    }
+
+    fn locked(&self) -> String {
+        let exe = self.install.exe.display();
+        match self.language {
+            Language::Vi => format!(
+                "Chưa cập nhật được vì chương trình khác đang giữ file {exe}. Bản đang cài được giữ nguyên. Hãy đóng chương trình đang mở file này hoặc chờ phần mềm diệt virus quét xong, rồi cập nhật lại"
+            ),
+            Language::En => format!(
+                "Not updated, because another program is using {exe}. The installed version was kept. Close the program that has this file open, or wait for the antivirus scan to finish, then update again"
+            ),
+        }
+    }
+
+    fn not_replaced(&self, error: io::Error) -> anyhow::Error {
+        if let Err(cancelled) = self.cancelled() {
+            return cancelled;
+        }
+        let message = if locked_by_another(&error) {
+            self.locked()
+        } else {
+            format!(
+                "{} {}",
+                self.text("Không thay được file", "Could not replace"),
+                self.install.exe.display()
+            )
+        };
+        anyhow::Error::new(error).context(message)
     }
 
     fn aside(&self) -> PathBuf {
@@ -880,13 +1029,28 @@ impl Updater<'_> {
     }
 
     fn reported(&self, exe: &Path) -> Result<String> {
-        let output = process::run(
-            &cmd(&[&exe.to_string_lossy(), "--version"]),
-            Duration::from_secs(30),
-            &AtomicBool::new(false),
-            None,
-            |_, _| {},
-        )?;
+        let start = Instant::now();
+        let output = loop {
+            match process::run(
+                &cmd(&[&exe.to_string_lossy(), "--version"]),
+                Duration::from_secs(30),
+                &AtomicBool::new(false),
+                None,
+                |_, _| {},
+            ) {
+                // A scanner can also keep a new file from starting.
+                Err(error)
+                    if start.elapsed() < LOCK_WAIT
+                        && error
+                            .chain()
+                            .filter_map(|cause| cause.downcast_ref::<io::Error>())
+                            .any(locked_by_another) =>
+                {
+                    thread::sleep(Duration::from_millis(200));
+                }
+                result => break result?,
+            }
+        };
         let text = output.checked()?;
         text.trim()
             .strip_prefix("deguenv ")
@@ -960,12 +1124,12 @@ impl Updater<'_> {
         } else {
             staging.path().join("previous")
         };
-        swap(&fresh, exe, &aside)?;
+        self.swap(&fresh, &aside, report)?;
         if let Err(error) = self.reported(exe).and_then(|found| {
             ensure!(found == version, "{found} ≠ {version}");
             Ok(())
         }) {
-            rename(&aside, exe)?;
+            self.put_back(&aside, report)?;
             return Err(error).context(
                 self.text(
                     "Bản mới không chạy được; đã khôi phục bản cũ",
@@ -1097,38 +1261,37 @@ fn extract(archive: &Path, target: &Path) -> Result<()> {
     bail!("Gói phát hành không có {BINARY}")
 }
 
-/// Puts `fresh` in place of `exe` and keeps the old file at `aside`.
-fn swap(fresh: &Path, exe: &Path, aside: &Path) -> Result<()> {
-    if cfg!(windows) {
-        rename(exe, aside)?;
-        if let Err(error) = rename(fresh, exe) {
-            rename(aside, exe)?;
-            return Err(error);
-        }
-    } else {
-        // Renaming over the old file never leaves a moment without DeguEnv.
-        fs::copy(exe, aside)?;
-        rename(fresh, exe)?;
-    }
-    Ok(())
+/// Whether Windows refused because another program has the file open:
+/// "access denied" (5), "sharing violation" (32) or "lock violation" (33).
+fn locked_by_another(error: &io::Error) -> bool {
+    cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33))
 }
 
-/// Antivirus scanners briefly lock a new executable on Windows.
-fn rename(from: &Path, to: &Path) -> Result<()> {
-    let mut attempts = 0;
-    loop {
-        match fs::rename(from, to) {
-            Ok(()) => return Ok(()),
-            Err(_) if cfg!(windows) && attempts < 15 => {
-                attempts += 1;
-                thread::sleep(Duration::from_millis(200));
-            }
-            Err(error) => {
-                return Err(error)
-                    .with_context(|| format!("{} → {}", from.display(), to.display()));
-            }
-        }
+/// The same refusals in the output of a package manager.
+fn names_a_lock(output: &str) -> bool {
+    [
+        "EBUSY",
+        "EPERM",
+        "ENOTEMPTY",
+        "os error 5)",
+        "os error 32)",
+        "used by another process",
+    ]
+    .iter()
+    .any(|sign| output.contains(sign))
+}
+
+/// Succeeds once no other program has the file open. A folder can only be
+/// renamed then, which is how npm replaces a package.
+fn open_alone(path: &Path) -> io::Result<()> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.share_mode(0);
     }
+    options.open(path).map(drop)
 }
 
 /// `--self-update` without `--yes`.
@@ -1280,5 +1443,96 @@ mod tests {
             install("/opt/tools/deguenv").aside_folder(),
             Path::new("/opt/tools")
         );
+    }
+
+    fn text_file(path: &Path) -> String {
+        fs::read_to_string(path).unwrap()
+    }
+
+    /// Runs `check` with an updater whose DeguEnv is a file in `folder`.
+    fn updating(folder: &Path, check: impl FnOnce(&Updater, &Path)) {
+        let install = Install {
+            exe: folder.join(BINARY),
+            channel: Channel::Release,
+        };
+        let updater = Updater {
+            install: &install,
+            config: &Config::default(),
+            store: &Store {
+                data: folder.into(),
+                logs: folder.into(),
+                shared: folder.into(),
+            },
+            language: Language::En,
+            cancel: &AtomicBool::new(false),
+            demo: false,
+        };
+        check(&updater, &install.exe);
+    }
+
+    #[test]
+    fn a_swap_that_fails_halfway_puts_the_old_file_back() {
+        let folder = tempfile::tempdir().unwrap();
+        updating(folder.path(), |updater, exe| {
+            fs::write(exe, "old").unwrap();
+            let missing = folder.path().join("missing");
+            let aside = updater.aside();
+            assert!(updater.swap(&missing, &aside, &|_| {}).is_err());
+            assert_eq!(text_file(exe), "old");
+        });
+    }
+
+    #[test]
+    fn a_missing_or_broken_executable_is_restored() {
+        let folder = tempfile::tempdir().unwrap();
+        updating(folder.path(), |updater, exe| {
+            let aside = folder.path().join("aside");
+            for broken in [false, true] {
+                fs::write(&aside, "old").unwrap();
+                let _ = fs::remove_file(exe);
+                if broken {
+                    fs::write(exe, "broken").unwrap();
+                }
+                updater.put_back(&aside, &|_| {}).unwrap();
+                assert_eq!(text_file(exe), "old");
+            }
+        });
+    }
+
+    /// A new version that hangs still runs when the old one has to return.
+    #[cfg(windows)]
+    #[test]
+    fn a_running_executable_makes_way_for_the_old_one() {
+        let folder = tempfile::tempdir().unwrap();
+        updating(folder.path(), |updater, exe| {
+            let cmd = PathBuf::from(env::var_os("SystemRoot").unwrap()).join(r"System32\cmd.exe");
+            fs::copy(cmd, exe).unwrap();
+            let mut running = std::process::Command::new(exe)
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .unwrap();
+            let aside = folder.path().join("aside");
+            fs::write(&aside, "old").unwrap();
+            let restored = updater.put_back(&aside, &|_| {});
+            running.kill().unwrap();
+            running.wait().unwrap();
+            restored.unwrap();
+            assert_eq!(text_file(exe), "old");
+        });
+    }
+
+    #[test]
+    fn package_manager_errors_about_locks_are_recognized() {
+        for output in [
+            "Exit Some(-4082): npm error code EBUSY",
+            "EPERM: operation not permitted, rename",
+            "failed to move: Access is denied. (os error 5)",
+        ] {
+            assert!(names_a_lock(output), "{output}");
+        }
+        for output in ["npm error code E404", "(os error 53)", "ETIMEDOUT"] {
+            assert!(!names_a_lock(output), "{output}");
+        }
     }
 }

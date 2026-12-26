@@ -1,6 +1,6 @@
 [package]
 name = "deguenv"
-version = "0.4.1"
+version = "0.4.2"
 edition = "2024"
 rust-version = "1.89"
 description = "Universal Development Environment Manager — One tool. Every runtime. Always up to date."
