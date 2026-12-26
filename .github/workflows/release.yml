@@ -497,7 +497,7 @@ jobs:
     needs: [plan, npm-smoke, publish]
     if: needs.plan.outputs.release == 'true' && vars.NPM_PUBLISH == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: read
       id-token: write
@@ -516,12 +516,27 @@ jobs:
       - name: Ensure npm >= 11.5.1
         run: npm install --global npm@^11.5.1
 
+      # npm's servers keep serving a package's old version list for up to 5 minutes. `deguenv`
+      # must not appear before its platform packages: npm would install it without a binary.
       - name: Publish to npm (platform packages first, then deguenv)
         shell: bash
         run: |
           tag=latest
           case "$VERSION" in *-*) tag=next ;; esac
-          for name in @cmm_cmm/deguenv-{linux-x64,linux-arm64,win32-x64} deguenv; do
+          platforms=(@cmm_cmm/deguenv-{linux-x64,linux-arm64,win32-x64})
+          for name in "${platforms[@]}" deguenv; do
+            if [[ $name == deguenv ]]; then
+              echo "Waiting until every npm server lists the platform packages"
+              sleep "${NPM_CACHE_SECONDS:-330}"
+              for platform in "${platforms[@]}"; do
+                for attempt in {1..20}; do
+                  npm view "${platform}@${VERSION}" version --prefer-online | grep -Fxq "$VERSION" && continue 2
+                  sleep 15
+                done
+                echo "::error::npm does not list ${platform}@${VERSION}; deguenv was not published. Re-run this job."
+                exit 1
+              done
+            fi
             if npm view "${name}@${VERSION}" version > /dev/null 2>&1; then
               echo "${name}@${VERSION} is already published on npm; skipping"
             else

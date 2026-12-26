@@ -6,7 +6,7 @@ Key facts:
 
 - Platforms: Windows x64 (Windows Terminal, PowerShell, conhost; Windows ARM64 via emulation) and Linux x64 / ARM64 (glibc).
 - Command: `deguenv` (interactive TUI by default, or headless CLI via `--check`, `--plan`, `--doctor`, `--update-all --yes`).
-- Current release: v0.4.2 (MIT License, Rust 1.89+, standalone native binary with zero Node.js runtime dependency).
+- Current release: v0.4.3 (MIT License, Rust 1.89+, standalone native binary with zero Node.js runtime dependency).
 - Installation:
   - npm / npx (available now): `npm install -g deguenv` or `npx deguenv --demo` (installs the prebuilt `@cmm_cmm/deguenv-*` platform binary automatically; https://www.npmjs.com/package/deguenv).
   - Prebuilt GitHub Release binaries (Windows .zip / Linux .tar.gz + SHA256SUMS): Available now at https://github.com/cmm-cmm/DeguEnv/releases/latest.

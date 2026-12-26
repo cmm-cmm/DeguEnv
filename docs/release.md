@@ -29,7 +29,7 @@ Workflow **Release** (`.github/workflows/release.yml`) tự động chạy mỗi
   2. Build binary cho Windows x64 (`x86_64-pc-windows-msvc`), Linux x64 (`x86_64-unknown-linux-gnu` trên Ubuntu 22.04 để tương thích glibc ≥ 2.35), và Linux ARM64 (`aarch64-unknown-linux-gnu`).
   3. Đóng gói npm và kiểm tra lệnh `deguenv --version` sau khi cài tarball trên Windows x64, Linux x64 và Linux ARM64.
   4. Tạo annotated tag `vX.Y.Z` và GitHub Release với `SHA256SUMS` và ghi chú từ `CHANGELOG.md`.
-  5. Khi biến repository `NPM_PUBLISH=true`, phát hành các tarball đã kiểm tra bằng npm Trusted Publishing (OIDC).
+  5. Khi biến repository `NPM_PUBLISH=true`, phát hành các tarball đã kiểm tra bằng npm Trusted Publishing (OIDC). Ba gói nền tảng lên trước, sau đó workflow chờ khoảng 5 phút rồi mới phát hành `deguenv`: máy chủ npm giữ danh sách phiên bản cũ của từng gói tới 5 phút, và `deguenv` hiện ra trước gói nền tảng thì npm sẽ cài thiếu file chạy.
 
 Có thể chạy thử trên bất kỳ nhánh nào bằng **Actions → Release → Run workflow** với `dry_run: true` (mặc định) để kiểm tra build và tải artifact `npm-packages-<version>` mà không gắn tag hay publish.
 

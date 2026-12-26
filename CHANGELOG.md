@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-26
+
+### Fixed
+- Updating through npm, pnpm or Bun in the first minutes after a release could remove DeguEnv: npm's servers list the new `deguenv` before the package with its executable, and the package manager then installs it without one. DeguEnv now waits until both are listed (up to 6 minutes, `Ctrl+C` stops it) before it changes anything. If the installed version still does not run, the previous one is installed again.
+- After a pnpm update DeguEnv could find the old executable and miss that the new version did not run.
+
+### Changed
+- The release workflow publishes `deguenv` to npm only after its platform packages have been visible for 5 minutes, so earlier versions and plain `npm install -g deguenv` are covered too.
+
 ## [0.4.2] - 2026-12-26
 
 ### Fixed
