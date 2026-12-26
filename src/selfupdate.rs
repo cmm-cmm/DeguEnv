@@ -38,6 +38,14 @@ const ASIDE_PREFIX: &str = ".deguenv-old-";
 const LOCK_WAIT: Duration = Duration::from_secs(15);
 /// How often a package manager that hits a locked file is started.
 const MANAGER_RUNS: usize = 3;
+/// npm's servers keep serving a package's old version list for 5 minutes, each
+/// package on its own clock. Until then the new `deguenv` can be visible while
+/// the package with its executable is not.
+const PACKAGE_WAIT: Duration = Duration::from_secs(6 * 60);
+/// What npm sends to read a version list, so the answer is the one it gets.
+const NPM_ACCEPT: &str = "application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*";
+/// What the npm launcher resolves to find the executable's package.
+const MANIFEST: &str = "package.json";
 const BINARY: &str = if cfg!(windows) {
     "deguenv.exe"
 } else {
@@ -135,6 +143,11 @@ impl Channel {
                     Manual::Ephemeral(_) | Manual::Project(_) | Manual::Volta | Manual::Mise
                 )
         )
+    }
+
+    /// Global installs that DeguEnv updates through npm's registry.
+    fn runs_npm_packages(&self) -> bool {
+        matches!(self, Self::Npm { .. } | Self::Pnpm | Self::Bun | Self::Yarn)
     }
 
     /// The commands an update to `version` runs, or the ones to run by hand.
@@ -341,6 +354,14 @@ impl Install {
         self.exe.parent().unwrap_or(Path::new("."))
     }
 
+    /// The npm package with this executable, such as
+    /// `@cmm_cmm/deguenv-win32-x64`: its folder holds `bin/`.
+    fn platform_package(&self) -> Option<String> {
+        let name = self.exe.ancestors().nth(2)?.file_name()?.to_str()?;
+        name.starts_with("deguenv-")
+            .then(|| format!("@cmm_cmm/{name}"))
+    }
+
     /// Where a locked Windows executable waits until the next start. A package
     /// manager replaces its own folder, so its copy waits above `node_modules`.
     fn aside_folder(&self) -> PathBuf {
@@ -540,6 +561,18 @@ fn releases_base() -> String {
         return base;
     }
     format!("{REPOSITORY}/releases")
+}
+
+/// Test builds may shorten the wait for npm; release builds never do.
+fn package_wait() -> Duration {
+    #[cfg(debug_assertions)]
+    if let Some(seconds) = env::var("DEGUENV_TEST_PACKAGE_WAIT")
+        .ok()
+        .and_then(|value| value.parse().ok())
+    {
+        return Duration::from_secs(seconds);
+    }
+    PACKAGE_WAIT
 }
 
 /// The registry npm is set to use, when it can be asked directly.
@@ -765,6 +798,9 @@ impl Updater<'_> {
         if let Some(blocker) = self.install.blocker(self.language) {
             bail!("{blocker}");
         }
+        if self.install.channel.runs_npm_packages() {
+            self.wait_for_packages(version, report)?;
+        }
         let busy = self.text(
             "Một phiên DeguEnv khác đang cập nhật. Hãy thử lại sau.",
             "Another DeguEnv session is updating. Try again later.",
@@ -783,10 +819,101 @@ impl Updater<'_> {
         }
     }
 
+    /// Package managers skip an optional package they cannot find, so an update
+    /// that starts too early installs a DeguEnv without its executable.
+    fn wait_for_packages(&self, version: &str, report: &dyn Fn(Event)) -> Result<()> {
+        let Some(platform) = self.install.platform_package() else {
+            return Ok(());
+        };
+        let start = Instant::now();
+        let mut told = false;
+        for package in [platform.as_str(), "deguenv"] {
+            // When nobody can tell, the check after the install decides.
+            while !self.published(package, version).unwrap_or(true) {
+                self.cancelled()?;
+                let left = package_wait().saturating_sub(start.elapsed());
+                if left.is_zero() {
+                    bail!(
+                        "{}",
+                        match self.language {
+                            Language::Vi => format!(
+                                "npm chưa có đủ gói của DeguEnv {version}. Bản đang cài được giữ nguyên. Hãy cập nhật lại sau ít phút"
+                            ),
+                            Language::En => format!(
+                                "npm does not have every package of DeguEnv {version} yet. The installed version was kept. Update again in a few minutes"
+                            ),
+                        }
+                    );
+                }
+                if !told {
+                    told = true;
+                    say(
+                        report,
+                        "prepare",
+                        &match self.language {
+                            Language::Vi => format!(
+                                "DeguEnv {version} vừa phát hành và npm chưa có đủ gói. DeguEnv đang chờ, thường không quá 5 phút."
+                            ),
+                            Language::En => format!(
+                                "DeguEnv {version} was just released and npm does not have every package yet. Waiting, normally up to 5 minutes."
+                            ),
+                        },
+                    );
+                }
+                let pause = Instant::now();
+                while pause.elapsed() < left.min(Duration::from_secs(10)) {
+                    self.cancelled()?;
+                    thread::sleep(Duration::from_millis(100));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether the registry already lists `version` of `package`.
+    fn published(&self, package: &str, version: &str) -> Result<bool> {
+        let registry = npm_registry();
+        let direct = (|| -> Result<bool> {
+            let list: serde_json::Value = self
+                .agent(&registry, Duration::from_secs(15), 3)
+                .get(format!("{registry}/{}", package.replace('/', "%2f")))
+                .header("Accept", NPM_ACCEPT)
+                .call()?
+                .body_mut()
+                .with_config()
+                .limit(16 * 1024 * 1024)
+                .read_json()?;
+            let versions = list.get("versions").context("versions")?;
+            Ok(versions.get(version).is_some())
+        })();
+        direct.or_else(|error| {
+            if process::find("npm").is_none() {
+                return Err(error);
+            }
+            let output = process::run(
+                &cmd(&[
+                    "npm",
+                    "view",
+                    &format!("{package}@{version}"),
+                    "version",
+                    "--json",
+                    "--prefer-online",
+                ]),
+                Duration::from_secs(20),
+                self.cancel,
+                None,
+                |_, _| {},
+            )?;
+            match output.checked() {
+                Ok(found) => Ok(found.contains(version)),
+                Err(error) if format!("{error:#}").contains("E404") => Ok(false),
+                Err(error) => Err(error),
+            }
+        })
+    }
+
     fn run_manager(&self, version: &str, report: &dyn Fn(Event)) -> Result<()> {
-        static NEVER: AtomicBool = AtomicBool::new(false);
-        let cargo = matches!(self.install.channel, Channel::Cargo { .. });
-        if cargo {
+        if matches!(self.install.channel, Channel::Cargo { .. }) {
             say(
                 report,
                 "prepare",
@@ -796,11 +923,158 @@ impl Updater<'_> {
                 ),
             );
         }
-        let aside = self.unlock_exe(report)?;
+        let saved = self.save(report)?;
+        self.unlock_exe(report)?;
+        if let Err(error) = self.run_commands(version, report) {
+            self.restore(saved.path(), report)?;
+            return Err(error);
+        }
+        say(report, "verify", self.text("Xác minh", "Verifying"));
+        let found = match self.installed(version) {
+            Err(error) if self.install.channel.runs_npm_packages() => {
+                return Err(self.reinstall(saved.path(), error, report));
+            }
+            found => found?,
+        };
+        ensure!(
+            found == version,
+            "{} {found}.",
+            self.text(
+                "Lệnh cập nhật đã chạy xong nhưng DeguEnv vẫn báo phiên bản",
+                "The update command finished, but DeguEnv still reports version",
+            )
+        );
+        Ok(())
+    }
+
+    /// The version that runs from now on, or why none does.
+    fn installed(&self, version: &str) -> Result<String> {
+        process::invalidate_path_cache();
+        let own = self.reported(&self.install.exe);
+        if matches!(&own, Ok(found) if found == version) {
+            return own;
+        }
+        let Some(launcher) = process::find("deguenv") else {
+            return own;
+        };
+        let on_path = self.reported(&launcher);
+        // pnpm puts every version in its own folder, so only the command
+        // knows. Elsewhere the command can be another copy of DeguEnv.
+        if self.install.channel == Channel::Pnpm
+            || matches!(&on_path, Ok(found) if found == version)
+        {
+            on_path
+        } else {
+            own
+        }
+    }
+
+    /// Goes back to the running version after an install that left no working
+    /// DeguEnv. Asking for the new version again does not help: Bun considers
+    /// it installed. Always returns the error to show.
+    fn reinstall(
+        &self,
+        saved: &Path,
+        error: anyhow::Error,
+        report: &dyn Fn(Event),
+    ) -> anyhow::Error {
+        say(
+            report,
+            "install",
+            self.text(
+                "Bản mới thiếu file chạy, đang cài lại bản cũ",
+                "The new version has no executable, installing the old one again",
+            ),
+        );
+        let back = self
+            .run_commands(CURRENT, report)
+            .and_then(|()| self.installed(CURRENT))
+            .or_else(|_| {
+                self.restore(saved, report)?;
+                self.installed(CURRENT)
+            });
+        say(report, "verify", &format!("{error:#}"));
+        anyhow::Error::msg(match (back, self.language) {
+            (Ok(_), Language::Vi) => format!(
+                "Bản mới không chạy được, có thể vì npm chưa có đủ gói. DeguEnv đã trở lại bản {CURRENT}. Hãy cập nhật lại sau ít phút"
+            ),
+            (Ok(_), Language::En) => format!(
+                "The new version did not run, possibly because npm does not have every package yet. DeguEnv went back to {CURRENT}. Update again in a few minutes"
+            ),
+            (Err(_), language) => format!(
+                "{}: {}",
+                language.text(
+                    "Bản mới không chạy được và DeguEnv không cài lại được bản cũ. Hãy chạy lệnh",
+                    "The new version does not run and DeguEnv could not install the old one again. Run",
+                ),
+                self.install
+                    .channel
+                    .commands(CURRENT)
+                    .iter()
+                    .map(|command| display(command))
+                    .collect::<Vec<_>>()
+                    .join(" && ")
+            ),
+        })
+    }
+
+    /// Copies the executable, and the manifest its npm launcher looks for, to
+    /// a folder that lasts until the update ends.
+    fn save(&self, report: &dyn Fn(Event)) -> Result<tempfile::TempDir> {
+        let saved = tempfile::tempdir()?;
+        let (exe, copy) = (&self.install.exe, saved.path().join(BINARY));
+        self.patiently(report, exe, true, || fs::copy(exe, &copy))
+            .map_err(|error| self.not_replaced(error))?;
+        if let Some(manifest) = self.manifest()
+            && manifest.is_file()
+        {
+            fs::copy(manifest, saved.path().join(MANIFEST))?;
+        }
+        Ok(saved)
+    }
+
+    /// Puts back what an update removed from [`Self::save`]'s files.
+    fn restore(&self, saved: &Path, report: &dyn Fn(Event)) -> Result<()> {
+        let files = [
+            (Some(self.install.exe.clone()), BINARY),
+            (self.manifest(), MANIFEST),
+        ];
+        for (target, name) in files {
+            let copy = saved.join(name);
+            let Some(target) = target.filter(|target| copy.is_file() && !target.exists()) else {
+                continue;
+            };
+            if let Some(folder) = target.parent() {
+                fs::create_dir_all(folder)?;
+            }
+            self.patiently(report, &target, false, || fs::copy(&copy, &target))
+                .with_context(|| {
+                    format!(
+                        "{} {}",
+                        self.text("Không khôi phục được", "Could not restore"),
+                        target.display()
+                    )
+                })?;
+        }
+        Ok(())
+    }
+
+    fn manifest(&self) -> Option<PathBuf> {
+        self.install
+            .channel
+            .runs_npm_packages()
+            .then(|| self.install.exe.ancestors().nth(2))
+            .flatten()
+            .map(|package| package.join(MANIFEST))
+    }
+
+    /// Runs the package manager's install of `version`.
+    fn run_commands(&self, version: &str, report: &dyn Fn(Event)) -> Result<()> {
+        static NEVER: AtomicBool = AtomicBool::new(false);
+        let cargo = matches!(self.install.channel, Channel::Cargo { .. });
         // An empty folder keeps a project's .npmrc or workspace out of it.
         let folder = tempfile::tempdir()?;
         for command in self.install.channel.commands(version) {
-            self.cancelled()?;
             say(report, "install", &format!("$ {}", display(&command)));
             let command = match discovery::windows_npm_cli(false) {
                 Some((node, cli)) if command[0] == "npm" => [
@@ -815,13 +1089,18 @@ impl Updater<'_> {
             let mut runs = 0;
             loop {
                 runs += 1;
+                // The file is missing while a broken install is repaired.
                 let free = !cfg!(windows)
+                    || !self.install.exe.exists()
                     || self
                         .patiently(report, &self.install.exe, true, || {
                             open_alone(&self.install.exe)
                         })
                         .is_ok();
-                self.cancelled()?;
+                // Going back to the old version finishes even when cancelled.
+                if version != CURRENT {
+                    self.cancelled()?;
+                }
                 let result = process::run(
                     &command,
                     Duration::from_secs(self.config.timeout_seconds.max(if cargo {
@@ -843,11 +1122,6 @@ impl Updater<'_> {
                 let Err(error) = result else {
                     break;
                 };
-                if let Some(aside) = &aside
-                    && !self.install.exe.exists()
-                {
-                    self.put_back(aside, report)?;
-                }
                 if !cfg!(windows) || !names_a_lock(&format!("{error:#}")) {
                     return Err(error);
                 }
@@ -858,34 +1132,15 @@ impl Updater<'_> {
                 say(report, "install", self.waiting());
             }
         }
-        say(report, "verify", self.text("Xác minh", "Verifying"));
-        // pnpm puts every version in its own folder, so ask the command too.
-        process::invalidate_path_cache();
-        let mut found = self.reported(&self.install.exe);
-        if !matches!(&found, Ok(found) if found == version)
-            && let Some(launcher) = process::find("deguenv")
-        {
-            found = self.reported(&launcher);
-        }
-        let found = found?;
-        ensure!(
-            found == version,
-            "{} {found}.",
-            self.text(
-                "Lệnh cập nhật đã chạy xong nhưng DeguEnv vẫn báo phiên bản",
-                "The update command finished, but DeguEnv still reports version",
-            )
-        );
         Ok(())
     }
 
     /// Windows locks a running executable, so a package manager cannot replace
     /// its folder. Renaming the file is allowed: move it out and leave an
     /// unlocked copy, so a failed update still leaves a working DeguEnv.
-    /// Returns where the running executable went.
-    fn unlock_exe(&self, report: &dyn Fn(Event)) -> Result<Option<PathBuf>> {
+    fn unlock_exe(&self, report: &dyn Fn(Event)) -> Result<()> {
         if !cfg!(windows) {
-            return Ok(None);
+            return Ok(());
         }
         let exe = &self.install.exe;
         // The copy is complete before the installed file moves at all.
@@ -895,9 +1150,7 @@ impl Updater<'_> {
         let copy = staging.path().join(BINARY);
         self.patiently(report, exe, true, || fs::copy(exe, &copy))
             .map_err(|error| self.not_replaced(error))?;
-        let aside = self.aside();
-        self.swap(&copy, &aside, report)?;
-        Ok(Some(aside))
+        self.swap(&copy, &self.aside(), report)
     }
 
     /// Puts `fresh` in place of the executable and keeps the old file at
@@ -1031,11 +1284,14 @@ impl Updater<'_> {
     fn reported(&self, exe: &Path) -> Result<String> {
         let start = Instant::now();
         let output = loop {
-            match process::run(
+            match process::run_with_env(
                 &cmd(&[&exe.to_string_lossy(), "--version"]),
                 Duration::from_secs(30),
                 &AtomicBool::new(false),
                 None,
+                // pnpm's launcher sets this for the running version. The new
+                // launcher would find the old executable through it.
+                &[("NODE_PATH", "")],
                 |_, _| {},
             ) {
                 // A scanner can also keep a new file from starting.
@@ -1451,9 +1707,14 @@ mod tests {
 
     /// Runs `check` with an updater whose DeguEnv is a file in `folder`.
     fn updating(folder: &Path, check: impl FnOnce(&Updater, &Path)) {
+        updating_as(Channel::Release, folder, check);
+    }
+
+    fn updating_as(channel: Channel, folder: &Path, check: impl FnOnce(&Updater, &Path)) {
+        fs::create_dir_all(folder).unwrap();
         let install = Install {
             exe: folder.join(BINARY),
-            channel: Channel::Release,
+            channel,
         };
         let updater = Updater {
             install: &install,
@@ -1496,6 +1757,27 @@ mod tests {
                 updater.put_back(&aside, &|_| {}).unwrap();
                 assert_eq!(text_file(exe), "old");
             }
+        });
+    }
+
+    #[test]
+    fn a_package_that_lost_its_files_is_restored() {
+        let folder = tempfile::tempdir().unwrap();
+        let package = folder
+            .path()
+            .join("node_modules/@cmm_cmm/deguenv-linux-x64");
+        updating_as(Channel::Bun, &package.join("bin"), |updater, exe| {
+            assert_eq!(
+                updater.install.platform_package().as_deref(),
+                Some("@cmm_cmm/deguenv-linux-x64")
+            );
+            fs::write(exe, "old").unwrap();
+            fs::write(package.join(MANIFEST), "{}").unwrap();
+            let saved = updater.save(&|_| {}).unwrap();
+            fs::remove_dir_all(&package).unwrap();
+            updater.restore(saved.path(), &|_| {}).unwrap();
+            assert_eq!(text_file(exe), "old");
+            assert_eq!(text_file(&package.join(MANIFEST)), "{}");
         });
     }
 

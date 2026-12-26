@@ -11,8 +11,12 @@ use std::{
     net::TcpListener,
     path::{Path, PathBuf},
     process::{Command, Output},
-    sync::{Arc, LazyLock},
+    sync::{
+        Arc, LazyLock,
+        atomic::{AtomicU8, Ordering},
+    },
     thread,
+    time::Duration,
 };
 
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
@@ -33,6 +37,27 @@ const PLATFORM: &str = if cfg!(windows) {
 enum Reply {
     Body(Vec<u8>),
     Redirect(String),
+    /// The version list of the platform package around a release.
+    Listing {
+        without: Vec<u8>,
+        with: Vec<u8>,
+        gap: Gap,
+    },
+}
+
+/// npm's servers can list the new `deguenv` before its platform package.
+#[derive(Clone, Default)]
+struct Gap(Arc<AtomicU8>);
+
+impl Gap {
+    const CLOSED: u8 = 0;
+    const OPEN: u8 = 1;
+    /// DeguEnv's own look gets the new list, the package manager the old one.
+    const OPEN_FOR_MANAGERS: u8 = 2;
+
+    fn set(&self, state: u8) {
+        self.0.store(state, Ordering::Relaxed);
+    }
 }
 
 /// Serves fixed replies on a loopback port until the test process ends.
@@ -49,7 +74,9 @@ fn serve(routes: impl FnOnce(&str) -> HashMap<String, Reply>) -> String {
                 let mut request = String::new();
                 let _ = reader.read_line(&mut request);
                 let mut line = String::new();
+                let mut own = false;
                 while reader.read_line(&mut line).is_ok_and(|read| read > 2) {
+                    own |= line.to_lowercase().starts_with("user-agent: deguenv/");
                     line.clear();
                 }
                 let path = request.split(' ').nth(1).unwrap_or_default();
@@ -57,6 +84,14 @@ fn serve(routes: impl FnOnce(&str) -> HashMap<String, Reply>) -> String {
                 let (status, extra, body): (_, _, &[u8]) = match routes.get(&path) {
                     Some(Reply::Body(body)) => ("200 OK", String::new(), body),
                     Some(Reply::Redirect(to)) => ("302 Found", format!("Location: {to}\r\n"), b""),
+                    Some(Reply::Listing { without, with, gap }) => {
+                        let body = match gap.0.load(Ordering::Relaxed) {
+                            Gap::CLOSED => with,
+                            Gap::OPEN_FOR_MANAGERS if own => with,
+                            _ => without,
+                        };
+                        ("200 OK", String::new(), body)
+                    }
                     None => ("404 Not Found", String::new(), b"{}"),
                 };
                 let _ = write!(
@@ -269,7 +304,7 @@ fn a_bad_download_leaves_the_installed_binary_alone() {
 }
 
 /// The npm packages of one version, as routes of a registry.
-fn npm_packages(base: &str, versions: &[(&str, Vec<u8>)]) -> HashMap<String, Reply> {
+fn npm_packages(base: &str, versions: &[(&str, Vec<u8>)], gap: &Gap) -> HashMap<String, Reply> {
     let (platform, os, cpu) = if cfg!(windows) {
         ("win32-x64", "win32", "x64")
     } else if cfg!(target_arch = "aarch64") {
@@ -313,11 +348,23 @@ fn npm_packages(base: &str, versions: &[(&str, Vec<u8>)]) -> HashMap<String, Rep
     }
     let latest = versions.last().unwrap().0;
     for (name, list) in lists {
-        let body = json!({ "name": name, "dist-tags": { "latest": latest }, "versions": list });
-        routes.insert(
-            format!("/{name}"),
-            Reply::Body(body.to_string().into_bytes()),
-        );
+        let listing = |latest: &str, versions: &Value| {
+            json!({ "name": name, "dist-tags": { "latest": latest }, "versions": versions })
+                .to_string()
+                .into_bytes()
+        };
+        let reply = if name == binary_name {
+            let mut older = list.clone();
+            older.as_object_mut().unwrap().remove(latest);
+            Reply::Listing {
+                without: listing(versions[0].0, &older),
+                with: listing(latest, &list),
+                gap: gap.clone(),
+            }
+        } else {
+            Reply::Body(listing(latest, &list))
+        };
+        routes.insert(format!("/{name}"), reply);
     }
     routes
 }
@@ -328,6 +375,7 @@ struct NpmCopy {
     work: tempfile::TempDir,
     prefix: PathBuf,
     registry: String,
+    gap: Gap,
 }
 
 impl NpmCopy {
@@ -340,8 +388,9 @@ impl NpmCopy {
         }
         let work = tempfile::tempdir().unwrap();
         let current = fs::read(env!("CARGO_BIN_EXE_deguenv")).unwrap();
-        let registry =
-            serve(|base| npm_packages(base, &[(CURRENT, current), (NEXT, NEXT_PROGRAM.to_vec())]));
+        let gap = Gap::default();
+        let versions = [(CURRENT, current), (NEXT, NEXT_PROGRAM.to_vec())];
+        let registry = serve(|base| npm_packages(base, &versions, &gap));
         // Resolved like npm does, so the paths DeguEnv compares are the same.
         let prefix = work.path().join("npm prefix");
         fs::create_dir_all(&prefix).unwrap();
@@ -357,6 +406,7 @@ impl NpmCopy {
             work,
             prefix,
             registry,
+            gap,
         })
     }
 
@@ -369,6 +419,7 @@ impl NpmCopy {
         };
         isolated(&launcher, self.work.path())
             .env("npm_config_registry", &self.registry)
+            .env("DEGUENV_TEST_PACKAGE_WAIT", "15")
             .args(args)
             .output()
             .unwrap()
@@ -406,6 +457,150 @@ fn an_npm_copy_updates_itself_through_npm() {
     assert_eq!(copy.run(&["--version"]), format!("deguenv {NEXT}"));
 }
 
+#[test]
+fn an_npm_copy_waits_until_its_platform_package_is_published() {
+    let Some(copy) = NpmCopy::install() else {
+        return;
+    };
+    copy.gap.set(Gap::OPEN);
+    let gap = copy.gap.clone();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_secs(5));
+        gap.set(Gap::CLOSED);
+    });
+    copy.run(&["--self-update", "--yes"]);
+    assert_eq!(copy.run(&["--version"]), format!("deguenv {NEXT}"));
+}
+
+#[test]
+fn an_npm_copy_is_kept_while_its_platform_package_is_missing() {
+    let Some(copy) = NpmCopy::install() else {
+        return;
+    };
+    copy.gap.set(Gap::OPEN);
+    let output = copy.try_run(&["--self-update", "--yes"]);
+    assert_eq!(copy.run(&["--version"]), format!("deguenv {CURRENT}"));
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output));
+    let message = String::from_utf8_lossy(&output.stderr);
+    assert!(message.contains("chưa có đủ gói"), "{message}");
+    assert!(!message.contains("[install]"), "{message}");
+}
+
+/// npm can get an older list than the one DeguEnv just saw.
+#[test]
+fn an_npm_install_without_the_executable_is_undone() {
+    let Some(copy) = NpmCopy::install() else {
+        return;
+    };
+    copy.gap.set(Gap::OPEN_FOR_MANAGERS);
+    let output = copy.try_run(&["--self-update", "--yes"]);
+    assert_eq!(copy.run(&["--version"]), format!("deguenv {CURRENT}"));
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output));
+    let message = String::from_utf8_lossy(&output.stderr);
+    assert!(message.contains("trở lại bản"), "{message}");
+
+    copy.gap.set(Gap::CLOSED);
+    copy.run(&["--self-update", "--yes"]);
+    assert_eq!(copy.run(&["--version"]), format!("deguenv {NEXT}"));
+}
+
+/// pnpm and Bun skip a missing platform package just like npm does.
+#[test]
+fn pnpm_and_bun_copies_survive_an_install_without_the_executable() {
+    for manager in ["pnpm", "bun"] {
+        let Some(program) = on_path(manager) else {
+            eprintln!("{manager} is not installed; skipped");
+            continue;
+        };
+        let work = tempfile::tempdir().unwrap();
+        let gap = Gap::default();
+        gap.set(Gap::OPEN);
+        let current = fs::read(env!("CARGO_BIN_EXE_deguenv")).unwrap();
+        let versions = [(CURRENT, current), (NEXT, NEXT_PROGRAM.to_vec())];
+        let registry = serve(|base| npm_packages(base, &versions, &gap));
+        let home = work.path().join(manager);
+        let bin = if manager == "bun" {
+            home.join("bin")
+        } else {
+            home.clone()
+        };
+        fs::create_dir_all(&bin).unwrap();
+        let path = std::env::var_os("PATH").unwrap();
+        let path = std::env::join_paths(
+            [bin.clone()]
+                .into_iter()
+                .chain(std::env::split_paths(&path)),
+        )
+        .unwrap();
+        let run = |program: &Path, args: &[&str]| {
+            isolated(program, work.path())
+                .env("npm_config_registry", &registry)
+                .env("BUN_CONFIG_REGISTRY", &registry)
+                .env("BUN_INSTALL", &home)
+                .env("PNPM_HOME", &home)
+                .env("PATH", &path)
+                .env("DEGUENV_TEST_PACKAGE_WAIT", "1")
+                .args(args)
+                .output()
+                .unwrap()
+        };
+        let output = run(
+            &program,
+            &["add", "--global", &format!("deguenv@{CURRENT}")],
+        );
+        assert!(output.status.success(), "{}", text(&output));
+        let launcher = ["deguenv.exe", "deguenv.cmd", "deguenv"]
+            .map(|name| bin.join(name))
+            .into_iter()
+            .find(|launcher| launcher.is_file())
+            .unwrap();
+        let version = || {
+            let output = run(&launcher, &["--version"]);
+            assert!(output.status.success(), "{}", text(&output));
+            String::from_utf8_lossy(&output.stdout).trim().to_owned()
+        };
+        assert_eq!(version(), format!("deguenv {CURRENT}"));
+
+        for (state, reason) in [
+            (Gap::OPEN, "chưa có đủ gói"),
+            (Gap::OPEN_FOR_MANAGERS, "trở lại bản"),
+        ] {
+            gap.set(state);
+            let output = run(&launcher, &["--self-update", "--yes"]);
+            assert_eq!(version(), format!("deguenv {CURRENT}"), "{}", text(&output));
+            assert_eq!(output.status.code(), Some(1), "{}", text(&output));
+            let message = String::from_utf8_lossy(&output.stderr);
+            assert!(message.contains(reason), "{message}");
+        }
+        gap.set(Gap::CLOSED);
+        let output = run(&launcher, &["--self-update", "--yes"]);
+        // Not the exit code: pnpm rewrites `deguenv.cmd` while cmd.exe runs it.
+        let done = format!("lên {NEXT}");
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains(&done),
+            "{}",
+            text(&output)
+        );
+        assert_eq!(version(), format!("deguenv {NEXT}"));
+    }
+}
+
+fn on_path(program: &str) -> Option<PathBuf> {
+    let names = if cfg!(windows) {
+        vec![format!("{program}.exe"), format!("{program}.cmd")]
+    } else {
+        vec![program.to_owned()]
+    };
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .flat_map(|folder| {
+            names
+                .iter()
+                .map(move |name| folder.join(name))
+                .collect::<Vec<_>>()
+        })
+        .find(|path| path.is_file())
+}
+
 /// Other programs, such as antivirus scanners, that keep the executable open.
 #[cfg(windows)]
 mod locked {
@@ -414,7 +609,6 @@ mod locked {
         fs::{File, OpenOptions},
         os::windows::fs::OpenOptionsExt,
         sync::mpsc,
-        time::Duration,
     };
 
     const FILE_SHARE_READ: u32 = 1;
