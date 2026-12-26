@@ -1,0 +1,28 @@
+name: Probe release
+on:
+  push:
+    branches: [probe/release-0.4.2]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $w = "${{ github.workspace }}\w"; New-Item -ItemType Directory $w | Out-Null; Set-Location $w
+          "--- npm copy"
+          npm install -g deguenv@0.4.1
+          deguenv --version
+          deguenv --self-update --yes
+          if ((deguenv --version).Trim() -ne "deguenv 0.4.2") { throw "npm copy not updated" }
+          deguenv --version
+          "--- ZIP copy"
+          Invoke-WebRequest https://github.com/cmm-cmm/DeguEnv/releases/download/v0.4.1/deguenv-v0.4.1-windows-x86_64.zip -OutFile d.zip
+          Expand-Archive d.zip zipcopy
+          & zipcopy\deguenv.exe --self-update --yes
+          if ((& zipcopy\deguenv.exe --version).Trim() -ne "deguenv 0.4.2") { throw "ZIP copy not updated" }
+          & zipcopy\deguenv.exe --version
+          & zipcopy\deguenv.exe --self-update
