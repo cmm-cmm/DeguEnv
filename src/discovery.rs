@@ -1220,14 +1220,20 @@ impl Scanner<'_> {
                 .tls_config(crate::process::tls())
                 .build()
                 .new_agent();
-            if let Err(error) =
-                crate::php::discover(&mut tool, profile, self.config, self.cancel, || {
+            let history = self.store.transactions().unwrap_or_default();
+            if let Err(error) = crate::php::discover(
+                &mut tool,
+                profile,
+                self.config,
+                &history,
+                self.cancel,
+                || {
                     self.cached_json(crate::php::METADATA, || {
                         get_json(&agent, crate::php::METADATA)
                             .context("Đọc danh mục phát hành PHP chính thức")
                     })
-                })
-            {
+                },
+            ) {
                 tool.status = if tool.php.is_some() {
                     Status::CheckFailed
                 } else {

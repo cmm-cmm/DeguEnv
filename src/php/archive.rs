@@ -185,6 +185,51 @@ fn transfer(
     Ok(())
 }
 
+const CA_BUNDLE: &str = "https://curl.se/ca/cacert.pem";
+
+/// Mozilla's CA certificates in the form cURL publishes, checked against the
+/// hash beside it. The two files change together, so a mismatch is tried again.
+pub(super) fn ca_bundle(config: &Config, cancel: &AtomicBool) -> Result<Vec<u8>> {
+    let agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(config.timeout_seconds.min(60))))
+        .max_redirects(0)
+        .user_agent(concat!("deguenv/", env!("CARGO_PKG_VERSION")))
+        .tls_config(crate::process::tls())
+        .build()
+        .new_agent();
+    let fetch = |url: &str| -> Result<Vec<u8>> {
+        cancel_check(cancel)?;
+        Ok(agent
+            .get(url)
+            .call()?
+            .body_mut()
+            .with_config()
+            .limit(4 * 1024 * 1024)
+            .read_to_vec()?)
+    };
+    let mut attempt = 0;
+    loop {
+        let result = (|| {
+            let listed = String::from_utf8(fetch(&format!("{CA_BUNDLE}.sha256"))?)?;
+            let bundle = fetch(CA_BUNDLE)?;
+            ensure!(
+                listed.split_whitespace().next()
+                    == Some(&*file_hash(&mut bundle.as_slice(), cancel)?)
+                    && bundle
+                        .windows(27)
+                        .any(|text| text == b"-----BEGIN CERTIFICATE-----"),
+                "SHA-256 của bộ CA không khớp"
+            );
+            Ok(bundle)
+        })();
+        match result {
+            Err(_) if attempt < config.retries.min(2) => attempt += 1,
+            result => return result.context("Không tải được bộ CA từ curl.se"),
+        }
+        thread::sleep(Duration::from_secs(1));
+    }
+}
+
 pub(super) fn extract(file: &mut File, directory: &Path, cancel: &AtomicBool) -> Result<()> {
     let mut archive = zip::ZipArchive::new(file)?;
     ensure!(archive.len() <= 20_000, "Gói PHP có quá nhiều mục");

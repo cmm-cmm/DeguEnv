@@ -256,6 +256,10 @@ pub(super) fn draw_panel(
                     "major" => row.push(emph(RED, "  [! MAJOR]")),
                     "minor" => row.push(emph(TEAL, "  [minor]")),
                     "patch" | "revision" => row.push(emph(GREEN, "  [patch]")),
+                    "repair" => row.push(emph(
+                        GREEN,
+                        language.text("  [bổ sung cấu hình]", "  [repair]"),
+                    )),
                     "downgrade" | "backup" => row.push(emph(AMBER, "  [rollback]")),
                     "unknown" => row.push(emph(AMBER, "  [?]")),
                     _ => {}
@@ -564,6 +568,13 @@ fn info(frame: &mut Frame, area: Rect, ui: &Dashboard) -> usize {
                 &php.directory.display().to_string(),
             );
             field(&mut lines, "php.ini", &php.ini.display().to_string());
+            if !php.repair.is_empty() {
+                field(
+                    &mut lines,
+                    language.text("Sẽ bổ sung khi cập nhật", "Added by an update"),
+                    &php.repair.join(", "),
+                );
+            }
             if let Some(release) = &php.release {
                 field(
                     &mut lines,

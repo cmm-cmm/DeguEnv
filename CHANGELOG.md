@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **PHP without a `php.ini` can be updated**: the update creates one from the package's `php.ini-development`, with `extension_dir`, the extensions Composer and common frameworks need, and a CA file.
+- **CA file for cURL**: when cURL is loaded and `php.ini` names no CA file, or names one inside the PHP folder that is gone, HTTPS calls fail. An update now downloads Mozilla's bundle from curl.se, checks its SHA-256 and sets `curl.cainfo`. A bundle added this way is refreshed with later PHP updates; an empty `curl.cainfo =` line opts out.
+- **Repair of an incomplete PHP**: a runtime on the newest version that lacks `php.ini`, a CA file or an extension DLL is listed as an update that says what it will add. Files that earlier versions left behind come back from the backup of that update.
+
+### Changed
+- `php.ini` is kept byte for byte. Lines are only added, never rewritten; before, extension lines became absolute paths and line endings changed.
+
+### Fixed
+- Updating PHP dropped everything in its folder that `php.ini` did not load as an extension: the CA file, `composer.phar`, other extension DLLs, session and log folders. All of it now moves to the new version.
+- PHP updates were refused when `php.ini` was not UTF-8, enabled an extension whose DLL was missing, loaded one twice or used a deprecated setting, or when Xdebug could not reach its client.
+- A failed or cancelled PHP update no longer leaves its staging folder on the disk.
+
 ## [0.4.0] - 2026-12-23
 
 ### Added
